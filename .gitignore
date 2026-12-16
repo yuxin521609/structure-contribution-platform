@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.js
+*.d.ts
+src/**/*.js
+src/**/*.js.map
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+coverage/
+*.log
