@@ -90,7 +90,7 @@ function chartClick(params: any) {
 <template>
   <section class="group">
     <div class="group-head">
-      <h3><span class="idx">但</span>交叉定位</h3>
+      <h3><span class="idx">伍</span>交叉定位</h3>
     </div>
     <div class="card">
       <div v-if="!rows.length" class="module-empty">

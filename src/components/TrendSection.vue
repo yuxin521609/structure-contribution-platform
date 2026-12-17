@@ -127,11 +127,16 @@ const option = computed(() => {
                 position: "right",
                 color: "#35425a",
                 fontWeight: 600,
-                formatter: ({ value }: { value: number }) =>
-                  `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`,
+                formatter: ({ value }: { value?: number | string }) => {
+                  const rate = Number(value);
+                  return Number.isFinite(rate)
+                    ? `${rate >= 0 ? "+" : ""}${rate.toFixed(2)}%`
+                    : "—";
+                },
               },
               data: [
                 {
+                  value: props.points.at(-1)?.response.growth_rate ?? 0,
                   coord: [
                     labels.at(-1),
                     props.points.at(-1)?.response.growth_rate ?? 0,
@@ -152,7 +157,7 @@ function chartClick(params: any) {
 <template>
   <section class="group">
     <div class="group-head">
-      <h3><span class="idx">肆</span>贈献走势</h3>
+      <h3><span class="idx">肆</span>贡献走势</h3>
     </div>
     <div class="card">
       <div v-if="!points.length" class="module-empty">
