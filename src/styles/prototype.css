@@ -166,7 +166,9 @@ tfoot td.bar-col { justify-content: flex-end; }
 .method { font-size: 12px; color: var(--muted); line-height: 1.9; padding: 4px 2px 0; }
 .method b { color: var(--ink-2); font-weight: 600; }
 
-.toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 999px; font-size: 13px; z-index: 50; box-shadow: 0 10px 30px rgba(15, 23, 42, .2); }
+.toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 999px; font-size: 13px; z-index: 100; box-shadow: 0 10px 30px rgba(15, 23, 42, .2); }
+.toast.toast-error { top: 76px; bottom: auto; background: #c83f3f; box-shadow: 0 8px 24px rgba(170, 42, 42, .24); }
+.toast.toast-success { background: #2f7d5b; }
 #breakdownCard.empty .breakdown-grid { display: none; }
 
 @media (max-width: 1100px) {

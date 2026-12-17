@@ -42,6 +42,8 @@ const appliedScope = ref('all')
 const regionItems = ref<DictionaryItem[]>([])
 const industryItems = ref<DictionaryItem[]>([])
 const cityItems = ref<DictionaryItem[]>([])
+type ToastType = 'info' | 'success' | 'error'
+const toastType = ref<ToastType>('info')
 let toastTimer: number | undefined
 let requestVersion = 0
 let cachedFilterKey = ''
@@ -149,11 +151,21 @@ const trendPoints = computed(() => {
   const rows = responses.flatMap(response => response.rows)
   const scale = Math.max(...rows.map(row => Math.abs(row.contribution_pp ?? 0)), 0.01)
   return responses.map(response => {
-    const segments = [...response.rows].sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0)).slice(0, 4).map(row => ({ name: row.name, value: row.contribution_pp ?? 0 }))
+    const ranked = [...response.rows].sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0))
+    const segments = ranked.slice(0, 5).map(row => ({ name: row.name, value: row.contribution_pp ?? 0 }))
+    const other = ranked.slice(5).reduce((sum, row) => sum + (row.contribution_pp ?? 0), 0)
+    if (ranked.length > 5) segments.push({ name: '其他', value: other })
     return { response, label: formatTrendLabel(response.period.current_start), segments, scale }
   })
 })
 const trendMax = computed(() => Math.max(...trendPoints.value.flatMap(point => point.segments.map(segment => Math.abs(segment.value))), 0.01))
+const trendLegend = computed(() => [...new Set(trendPoints.value.flatMap(point => point.segments.map(segment => segment.name)))])
+const trendLinePoints = computed(() => {
+  const count = Math.max(trendPoints.value.length, 1)
+  const maxRate = Math.max(10, ...trendPoints.value.map(point => Math.abs(point.response.growth_rate ?? 0)))
+  return trendPoints.value.map((point, index) => `${((index + .5) / count * 1000).toFixed(1)},${(132 - (point.response.growth_rate ?? 0) / maxRate * 105).toFixed(1)}`).join(' ')
+})
+const trendEndRate = computed(() => trendPoints.value.at(-1)?.response.growth_rate ?? null)
 const crossColumns = computed(() => crossResult.value?.columns ?? [])
 const crossRows = computed(() => crossResult.value?.rows ?? [])
 const crossMax = computed(() => Math.max(...crossRows.value.flatMap(row => row.cells.map(cell => Math.abs(cell.value))), 0.01))
@@ -193,7 +205,7 @@ function selectCrossRow(row: { code: string; name: string }) {
   }
   void apply()
 }
-function notify(text: string) { toast.value = text; window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toast.value = '' }, 1800) }
+function notify(text: string, type: ToastType = 'info') { toast.value = text; toastType.value = type; window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toast.value = ''; toastType.value = 'info' }, type === 'error' ? 3200 : 1800) }
 function commitAppliedFilters() { appliedMetric.value = metric.value; appliedProvince.value = province.value; appliedCity.value = city.value; appliedScope.value = scope.value }
 async function changeProvince() {
   city.value = 'all'
@@ -204,7 +216,7 @@ async function changeProvince() {
     cityItems.value = await getDictionary('regions', selected.region_code as string)
     notify(`\u5df2\u52a0\u8f7d${province.value}\u4e0b\u7ea7\u5730\u533a`)
   } catch {
-    notify('\u4e0b\u7ea7\u5730\u533a\u52a0\u8f7d\u5931\u8d25')
+    notify('\u4e0b\u7ea7\u5730\u533a\u52a0\u8f7d\u5931\u8d25', 'error')
   }
 }
 async function apply() {
@@ -229,7 +241,7 @@ async function apply() {
     if (version !== requestVersion) return
     analysisResults.value = { industry: industryResult, sector: sectorResult, region: regionResult }
     analysisResult.value = analysisResults.value[dimension.value] || industryResult
-    const trendAnchors = [-4, -3, -2, -1, 0].map(offset => shiftAnchor(period.value, offset))
+    const trendAnchors = Array.from({ length: 12 }, (_, index) => shiftAnchor(period.value, index - 11))
     const trendRequests = trendAnchors.map((anchor, index) => {
       const offset = index - (trendAnchors.length - 1)
       return getAnalysis({ ...base, dimension: apiDimension.value, anchor, range_end: grain.value === 'range' ? shiftAnchor(rangeEnd.value, offset) : undefined })
@@ -247,7 +259,7 @@ async function apply() {
     if (window.innerWidth < 901) drawerOpen.value = false
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '接口请求失败'
-    notify('接口请求失败，请检查后端服务')
+    notify('接口请求失败，请检查后端服务', 'error')
   } finally { loading.value = false }
 }
 function reset() { metric.value = 'energy'; province.value = 'national'; city.value = 'all'; scope.value = 'all'; grain.value = 'month'; compare.value = 'yoy'; period.value = '2026-12-01'; rangeEnd.value = '2026-12-15'; customCompare.value = '2025-10-17'; dimension.value = 'industry'; dirty.value = true; void apply() }
@@ -273,7 +285,7 @@ const fmtOptional = (value: number | null | undefined) => value == null ? '—' 
 const bridgeLabel = (value: string | undefined) => value ? value.slice(0, 7).replace('-', '年') + '月' : ''
 function downloadTemplate() { const csv = '\\ufeffmetric_type,stat_date,region_code,industry_code,time_point,value,unit,remark\\nenergy,2026-12-01,130000,IND_021,,1234.56,kWh,\\nload,2026-12-01,130000,IND_021,19:15,29120,MW,\\n'; const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'structure-contribution-import-template.csv'; a.click(); URL.revokeObjectURL(a.href); notify('\u6a21\u677f\u5df2\u4e0b\u8f7d') }
 function importData() { fileInput.value?.click() }
-  async function onFile(event: Event) { const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return; try { const result = await importDataset(file); sourceName.value = file.name; notify(result.status === 'SUCCEEDED' ? '\u6570\u636e\u5bfc\u5165\u6210\u529f' : `\u5bfc\u5165\u7ed3\u679c:${result.status}`); await apply() } catch { notify('\u6570\u636e\u5bfc\u5165\u5931\u8d25,\u6587\u4ef6\u672a\u5199\u5165\u6570\u636e\u5e93') } finally { (event.target as HTMLInputElement).value = '' } }
+  async function onFile(event: Event) { const file = (event.target as HTMLInputElement).files?.[0]; if (!file) return; try { const result = await importDataset(file); sourceName.value = file.name; notify(result.status === 'SUCCEEDED' ? '\u6570\u636e\u5bfc\u5165\u6210\u529f' : `\u5bfc\u5165\u7ed3\u679c:${result.status}`); await apply() } catch { notify('\u6570\u636e\u5bfc\u5165\u5931\u8d25,\u6587\u4ef6\u672a\u5199\u5165\u6570\u636e\u5e93', 'error') } finally { (event.target as HTMLInputElement).value = '' } }
   function clearSource() { sourceName.value = '示意数据'; notify('已恢复示意数据') }
 watch([metric, province, city, scope, grain, compare, period, rangeEnd, customCompare, dimension], () => { dirty.value = true; tableExpanded.value = false })
 watch(grain, (next) => {
@@ -283,7 +295,7 @@ watch(grain, (next) => {
   if (compare.value === 'custom') customCompare.value = next === 'day' || next === 'range' ? '2025-10-17' : (periodOptions.value[1] || periodOptions.value[0] || '2025-10-17')
 })
 watch(compare, (next) => { if (next === 'custom') customCompare.value = grain.value === 'day' || grain.value === 'range' ? '2025-10-17' : (periodOptions.value[1] || periodOptions.value[0] || '2025-10-17') })
-onMounted(async () => { try { [regionItems.value, industryItems.value] = await Promise.all([getDictionary('regions'), getDictionary('industries')]); await apply() } catch { errorMessage.value = '\u65e0\u6cd5\u8fde\u63a5\u672c\u5730\u540e\u7aef,\u8bf7\u786e\u8ba4\u670d\u52a1\u5df2\u542f\u52a8' } })
+onMounted(async () => { try { [regionItems.value, industryItems.value] = await Promise.all([getDictionary('regions'), getDictionary('industries')]); await apply() } catch { errorMessage.value = '\u65e0\u6cd5\u8fde\u63a5\u672c\u5730\u540e\u7aef,\u8bf7\u786e\u8ba4\u670d\u52a1\u5df2\u542f\u52a8'; notify('\u65e0\u6cd5\u8fde\u63a5\u540e\u7aef，\u8bf7\u68c0\u67e5\u670d\u52a1', 'error') } })
 </script>
 
 <template>
@@ -311,7 +323,7 @@ onMounted(async () => { try { [regionItems.value, industryItems.value] = await P
         <TrendSection :points="trendPoints" :max="trendMax" @select="selectTrend" />
         <CrossSection :rows="crossRows" :columns="crossColumns" :max="crossMax" @select="selectCrossRow" />
       </main>
-    </div><div v-if="toast" class="toast">{{ toast }}</div>
+    </div><div v-if="toast" class="toast" :class="`toast-${toastType}`" role="status" aria-live="polite">{{ toast }}</div>
   </div>
 </template>
 
@@ -324,9 +336,9 @@ onMounted(async () => { try { [regionItems.value, industryItems.value] = await P
 
 <style>
 #breakdownCard .inline-bar i.negative{background:linear-gradient(90deg,#a8c0d4,#3a6a8f)}
-.trend-mock{height:290px;display:flex;align-items:flex-end;justify-content:space-around;padding:24px 50px 30px;border-bottom:1px solid var(--line-2);overflow-x:auto}.trend-col{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:88px;border:0;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}.trend-col:hover{color:var(--accent)}.trend-stack{height:210px;display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:3px}.trend-stack i{display:block;width:42px;border-radius:6px}.trend-stack .pos{background:linear-gradient(180deg,#efb2a7,#b5473a)}.trend-stack .neg{background:#8da8c1}
+.trend-chart{padding:20px 24px 24px}.trend-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 22px 12px}.trend-legend{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px;color:#657083;font-size:12px}.trend-legend-item{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.trend-legend-item>i{display:block;width:9px;height:9px;border-radius:50%}.trend-legend-item.total>i{width:11px;height:11px;border:2px solid #35425a;background:#fff}.trend-period-tags{display:flex;gap:48px;padding-right:36px;color:#b5473a;font-size:12px}.trend-period-tags b{font-weight:600}.trend-plot{position:relative;height:360px;padding:0 40px 30px 52px}.trend-y-labels{position:absolute;left:0;top:12px;bottom:45px;display:flex;flex-direction:column;justify-content:space-between;color:#8a93a3;font-size:11px}.trend-grid-lines{position:absolute;inset:12px 20px 45px 52px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}.trend-grid-lines i{display:block;border-top:1px solid #e6e9ee}.trend-columns{position:absolute;inset:12px 20px 42px 52px;display:flex;align-items:flex-end;justify-content:space-around;gap:8px}.trend-col{position:relative;z-index:2;display:flex;flex:1;min-width:48px;max-width:86px;height:100%;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;border:0;background:transparent;color:#8a93a3;font-size:12px;cursor:pointer}.trend-col:hover{color:#35425a}.trend-stack{display:flex;height:250px;flex-direction:column-reverse;justify-content:flex-start;align-items:center;gap:3px}.trend-stack i{display:block;width:42px;min-height:4px;border-radius:7px;opacity:.94;box-shadow:0 1px 2px rgba(24,32,47,.08)}.trend-stack i.negative{background:#7294ae!important}.trend-line{position:absolute;z-index:3;inset:12px 20px 45px 52px;width:calc(100% - 72px);height:calc(100% - 57px);overflow:visible;pointer-events:none}.trend-line text{font-family:var(--font)}
 .heat-mock{position:relative;display:grid;gap:7px;padding:16px 16px 18px;overflow-x:auto}.heat-head,.heat-row{min-width:720px}.heat-head{display:grid;grid-template-columns:90px repeat(var(--cross-cols),minmax(100px,1fr));gap:7px;padding:0 0 8px;color:var(--muted);font-size:12px;text-align:center}.heat-head span:first-child{text-align:left}.heat-row{display:grid;grid-template-columns:90px repeat(var(--cross-cols),minmax(100px,1fr));gap:7px;align-items:center;border:0;background:transparent;width:100%;cursor:pointer}.heat-row>span{color:var(--ink-2);font-size:13px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.heat-row i{border-radius:9px;padding:11px 7px;text-align:center;font-style:normal;font-size:13px;font-weight:600;transition:filter .15s,transform .15s}.heat-row i:hover{filter:saturate(1.18) brightness(.98);transform:translateY(-1px)}.heat-pos{background:#b5473a;color:#fff}.heat-neg{background:#5f88a6;color:#fff}.heat-row:hover>span{color:var(--accent)}.heat-tooltip{position:absolute;z-index:10;transform:translateX(-50%);min-width:170px;padding:11px 14px;border-radius:12px;background:#29303b;color:#fff;box-shadow:0 12px 28px rgba(25,32,44,.28);pointer-events:none;font-size:12px}.heat-tooltip strong{display:block;margin-bottom:5px;font-size:13px}.heat-tooltip span{color:#aeb8c7}.heat-tooltip b{margin-left:12px;color:#9bb8ff;font-size:14px}.heat-legend{display:flex;align-items:center;justify-content:center;gap:10px;margin:16px auto 2px;color:#8a93a3;font-size:12px}.heat-scale{position:relative;width:270px;padding-top:14px}.heat-scale i{display:block;width:100%;height:10px;border-radius:99px;background:linear-gradient(90deg,#5f88a6 0%,#e9edf1 50%,#b5473a 100%)}.heat-scale b{position:absolute;top:-3px;left:50%;transform:translateX(-50%);font-weight:400;color:#8a93a3}.heat-scale b::after{content:"";position:absolute;left:50%;top:18px;width:6px;height:6px;border-radius:50%;background:#fff;border:1px solid #c7cdd5;transform:translateX(-50%);box-shadow:0 0 0 1px rgba(255,255,255,.7)}
-@media(max-width:700px){.trend-mock{justify-content:flex-start;padding-left:20px;padding-right:20px}.heat-head,.heat-row{min-width:720px}}
+@media(max-width:700px){.trend-chart{padding-left:8px;padding-right:8px;overflow-x:auto}.trend-plot{min-width:780px}.trend-toolbar{min-width:780px}.heat-head,.heat-row{min-width:720px}}
 
 /* 三个维度速览与差异模块 */
 .dim-card li{display:grid;grid-template-columns:96px 1fr 58px;align-items:center;gap:10px;padding:5px 0;font-size:13px}.dim-card li>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}.dim-card li i{height:8px;border-radius:4px;background:rgba(30,35,45,.06);overflow:hidden}.dim-card li i b{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#dba79d,#b5473a)}.dim-card li strong{text-align:right}.diff-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:22px;align-items:stretch}.dumbbell-mock{padding:22px 10px}.dumb-row{display:grid;grid-template-columns:150px 1fr 56px;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line-2);font-size:13px}.dumb-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dumb-row i{position:relative;height:8px;border-radius:4px;background:#f1f4f9}.dumb-row i:before{content:"";position:absolute;left:28%;right:0;top:3px;border-top:2px solid #d99586}.dumb-row i b{position:absolute;top:0;width:15px;height:15px;border-radius:50%;background:#3a6a8f;box-shadow:0 2px 8px rgba(58,106,143,.25)}.dumb-row strong{text-align:right}.diff-total{padding:24px 22px;border:1px solid #d7e1eb;border-radius:14px;background:#f3f7fa}.diff-total strong{display:block;font-size:38px;color:#3a6a8f}.diff-total small{color:var(--muted)}.diff-group{padding:20px 22px}.diff-group ul{list-style:none;margin:10px 0 0;padding:0}.diff-group li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px dashed var(--line-2)}
