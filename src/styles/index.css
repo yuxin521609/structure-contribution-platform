@@ -6,31 +6,128 @@
   text-rendering: optimizeLegibility;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
-button, input, select { font: inherit; }
-.app-shell { min-height: 100vh; }
-.app-header { display: flex; justify-content: space-between; align-items: center; padding: 28px 48px; background: #fff; border-bottom: 1px solid #e7e9ee; }
-.app-header h1 { margin: 2px 0 0; font-size: 24px; }
-.app-content { max-width: 1180px; margin: 0 auto; padding: 56px 28px; }
-.eyebrow { margin: 0; color: #8a93a3; font-size: 11px; letter-spacing: .14em; }
-.status-chip { padding: 6px 12px; border: 1px solid #d8deea; border-radius: 999px; color: #44557a; background: #f3f5fa; font-size: 12px; }
-.hero-card { max-width: 720px; padding: 36px; border: 1px solid #e2e5eb; border-radius: 16px; background: #fff; box-shadow: 0 12px 36px rgba(31, 43, 66, .06); }
-.hero-card h2 { margin: 10px 0; font-size: 28px; font-weight: 600; }
-.hero-card p:not(.eyebrow) { color: #5d6677; line-height: 1.8; }
-.health-row { display: flex; gap: 24px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #eef0f4; color: #6e7788; }
-.health-row strong { color: #22336b; font-weight: 600; }
-@media (max-width: 640px) { .app-header { padding: 22px 20px; } .app-content { padding: 28px 16px; } .hero-card { padding: 24px; } }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+.app-shell {
+  min-height: 100vh;
+}
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 28px 48px;
+  background: #fff;
+  border-bottom: 1px solid #e7e9ee;
+}
+.app-header h1 {
+  margin: 2px 0 0;
+  font-size: 24px;
+}
+.app-content {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 28px;
+}
+.eyebrow {
+  margin: 0;
+  color: #8a93a3;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+.status-chip {
+  padding: 6px 12px;
+  border: 1px solid #d8deea;
+  border-radius: 999px;
+  color: #44557a;
+  background: #f3f5fa;
+  font-size: 12px;
+}
+.hero-card {
+  max-width: 720px;
+  padding: 36px;
+  border: 1px solid #e2e5eb;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 36px rgba(31, 43, 66, 0.06);
+}
+.hero-card h2 {
+  margin: 10px 0;
+  font-size: 28px;
+  font-weight: 600;
+}
+.hero-card p:not(.eyebrow) {
+  color: #5d6677;
+  line-height: 1.8;
+}
+.health-row {
+  display: flex;
+  gap: 24px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #eef0f4;
+  color: #6e7788;
+}
+.health-row strong {
+  color: #22336b;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .app-header {
+    padding: 22px 20px;
+  }
+  .app-content {
+    padding: 28px 16px;
+  }
+  .hero-card {
+    padding: 24px;
+  }
+}
 
 /* ????????????????????????? */
-body::after { display: none !important; content: none !important; }
-body::before { opacity: .48 !important; filter: grayscale(1) contrast(1.05) brightness(1.08) !important; mix-blend-mode: normal !important; }
-html { background: #f5f6f8 !important; }
-body { background: transparent !important; }
-.analysis-page { background: transparent !important; }
-.main { background: transparent !important; }
-.card, .answer, .dim-card, .sub { background: rgba(255,255,255,.82) !important; }
+body::after {
+  display: none !important;
+  content: none !important;
+}
+body::before {
+  opacity: 0.48 !important;
+  filter: grayscale(1) contrast(1.05) brightness(1.08) !important;
+  mix-blend-mode: normal !important;
+}
+html {
+  background: #f5f6f8 !important;
+}
+body {
+  background: transparent !important;
+}
+.analysis-page {
+  background: transparent !important;
+}
+.main {
+  background: transparent !important;
+}
+.card,
+.answer,
+.dim-card,
+.sub {
+  background: rgba(255, 255, 255, 0.82) !important;
+}
 
 /* ?????????????????????? body ?????? */
-body::before { z-index: 0 !important; pointer-events: none !important; }
-#app { position: relative; z-index: 1; }
+body::before {
+  z-index: 0 !important;
+  pointer-events: none !important;
+}
+#app {
+  position: relative;
+  z-index: 1;
+}
