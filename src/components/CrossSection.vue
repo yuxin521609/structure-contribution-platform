@@ -1,10 +1,10 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref } from 'vue'
 
 type Cell = { code: string; name: string; value: number }
 type Row = { code: string; name: string; cells: Cell[] }
-defineProps<{ rows: Array<{ code: string; name: string; cells: Array<{ code: string; name: string; value: number }> }>; columns: Array<{ code: string; name: string }>; max: number }>()
-const emit = defineEmits<{ select: [row: any] }>()
+defineProps<{ rows: Row[]; columns: Array<{ code: string; name: string }>; max: number }>()
+const emit = defineEmits<{ select: [row: Row] }>()
 const hovered = ref<{ row: Row; cell: Cell } | null>(null)
 const tooltipStyle = ref<Record<string, string>>({})
 function showCell(row: Row, cell: Cell, event: MouseEvent) {
@@ -24,14 +24,14 @@ function clearCell() { hovered.value = null }
 
 <template>
   <section class="group">
-    <div class="group-head"><h3><span class="idx">伍</span>交叉定位</h3></div>
+    <div class="group-head"><h3><span class="idx">&#20294;</span>&#20132;&#21449;&#23450;&#20301;</h3></div>
     <div class="card">
-      <div v-if="!rows.length" class="module-empty">当前接口未返回交叉定位数据</div>
+      <div v-if="!rows.length" class="module-empty">&#24403;&#21069;&#25509;&#21475;&#26410;&#36820;&#22238;&#20132;&#21449;&#23450;&#20301;&#25968;&#25454;</div>
       <div v-else class="heat-mock">
-        <div class="heat-head" :style="{ '--cross-cols': columns.length }"><span>地区</span><span v-for="column in columns" :key="column.code" :title="column.name">{{ column.name }}</span></div>
+        <div class="heat-head" :style="{ '--cross-cols': columns.length }"><span>&#22320;&#21306;</span><span v-for="column in columns" :key="column.code" :title="column.name">{{ column.name }}</span></div>
         <button v-for="row in rows" :key="row.code" class="heat-row" :style="{ '--cross-cols': columns.length }" @click="emit('select', row)"><span>{{ row.name }}</span><i v-for="cell in row.cells" :key="cell.code" :class="cell.value >= 0 ? 'heat-pos' : 'heat-neg'" :style="{ opacity: Math.max(.25, Math.abs(cell.value) / max) }" :title="`${row.name} · ${cell.name}`" @mouseenter="showCell(row, cell, $event)" @mouseleave="clearCell">{{ cell.value >= 0 ? '+' : '' }}{{ cell.value.toFixed(2) }}</i></button>
-        <div v-if="hovered" class="heat-tooltip" :style="tooltipStyle"><strong>{{ hovered.row.name }} · {{ hovered.cell.name }}</strong><span>贡献 <b>{{ hovered.cell.value >= 0 ? '+' : '' }}{{ hovered.cell.value.toFixed(2) }} pp</b></span></div>
-        <div class="heat-legend"><span>拖累</span><div class="heat-scale"><i></i><b>0</b></div><span>拉动</span></div>
+        <div v-if="hovered" class="heat-tooltip" :style="tooltipStyle"><strong>{{ hovered.row.name }} · {{ hovered.cell.name }}</strong><span>&#36104;&#29486; <b>{{ hovered.cell.value >= 0 ? '+' : '' }}{{ hovered.cell.value.toFixed(2) }} pp</b></span></div>
+        <div class="heat-legend"><span>&#25302;&#32047;</span><div class="heat-scale"><i></i><b>0</b></div><span>&#25289;&#21160;</span></div>
       </div>
     </div>
   </section>
