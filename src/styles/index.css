@@ -21,3 +21,16 @@ button, input, select { font: inherit; }
 .health-row { display: flex; gap: 24px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #eef0f4; color: #6e7788; }
 .health-row strong { color: #22336b; font-weight: 600; }
 @media (max-width: 640px) { .app-header { padding: 22px 20px; } .app-content { padding: 28px 16px; } .hero-card { padding: 24px; } }
+
+/* ????????????????????????? */
+body::after { display: none !important; content: none !important; }
+body::before { opacity: .48 !important; filter: grayscale(1) contrast(1.05) brightness(1.08) !important; mix-blend-mode: normal !important; }
+html { background: #f5f6f8 !important; }
+body { background: transparent !important; }
+.analysis-page { background: transparent !important; }
+.main { background: transparent !important; }
+.card, .answer, .dim-card, .sub { background: rgba(255,255,255,.82) !important; }
+
+/* ?????????????????????? body ?????? */
+body::before { z-index: 0 !important; pointer-events: none !important; }
+#app { position: relative; z-index: 1; }
