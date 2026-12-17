@@ -1,38 +1,24 @@
 ﻿<script setup lang="ts">
-import { ref } from 'vue'
-
+import { computed } from 'vue'
+import EChart from './EChart.vue'
 type Cell = { code: string; name: string; value: number }
 type Row = { code: string; name: string; cells: Cell[] }
-defineProps<{ rows: Row[]; columns: Array<{ code: string; name: string }>; max: number }>()
+const props = defineProps<{ rows: Row[]; columns: Array<{ code: string; name: string }>; max: number }>()
 const emit = defineEmits<{ select: [row: Row] }>()
-const hovered = ref<{ row: Row; cell: Cell } | null>(null)
-const tooltipStyle = ref<Record<string, string>>({})
-function showCell(row: Row, cell: Cell, event: MouseEvent) {
-  const target = event.currentTarget as HTMLElement
-  const container = target.closest('.heat-mock') as HTMLElement | null
-  if (!container) return
-  const cellRect = target.getBoundingClientRect()
-  const containerRect = container.getBoundingClientRect()
-  hovered.value = { row, cell }
-  tooltipStyle.value = {
-    left: `${Math.min(Math.max(cellRect.left - containerRect.left + cellRect.width / 2, 120), containerRect.width - 120)}px`,
-    top: `${Math.max(58, cellRect.top - containerRect.top - 74)}px`,
+const option = computed(() => {
+  const max = Math.max(props.max, .01)
+  return {
+    animationDuration: 300,
+    grid: { left: 72, right: 18, top: 54, bottom: 74, containLabel: true },
+    tooltip: { position: 'top', backgroundColor: 'rgba(38,45,57,.95)', borderWidth: 0, textStyle: { color: '#fff', fontSize: 12 }, formatter: (params: any) => { const row = props.rows[params.data[1]]; const column = props.columns[params.data[0]]; const value = params.data[2] as number; return `<strong>${row?.name ?? ''} · ${column?.name ?? ''}</strong><br/>贡献&nbsp;&nbsp;<b>${value >= 0 ? '+' : ''}${value.toFixed(2)} pp</b>` } },
+    xAxis: { type: 'category' as const, data: props.columns.map(column => column.name), splitArea: { show: false }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#657083', fontSize: 12, interval: 0, width: 96, overflow: 'break', lineHeight: 16 } },
+    yAxis: { type: 'category' as const, data: props.rows.map(row => row.name), inverse: false, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#4a5468', fontSize: 13 } },
+    visualMap: { min: -max, max, calculable: false, orient: 'horizontal' as const, left: 'center', bottom: 10, itemWidth: 270, itemHeight: 10, text: ['拉动', '拖累'], textGap: 10, textStyle: { color: '#8a93a3', fontSize: 12 }, inRange: { color: ['#5f88a6', '#eef1f3', '#b5473a'] } },
+    series: [{ type: 'heatmap' as const, data: props.rows.flatMap((row, y) => row.cells.map((cell, x) => [x, y, cell.value])), label: { show: true, color: '#fff', fontSize: 13, fontWeight: 600, formatter: (params: any) => `${params.data[2] >= 0 ? '+' : ''}${Number(params.data[2]).toFixed(2)}` }, itemStyle: { borderColor: '#fff', borderWidth: 5, borderRadius: 9 } }],
   }
-}
-function clearCell() { hovered.value = null }
+})
+function chartClick(params: any) { const row = props.rows[params.data?.[1]]; if (row) emit('select', row) }
 </script>
-
 <template>
-  <section class="group">
-    <div class="group-head"><h3><span class="idx">&#20294;</span>&#20132;&#21449;&#23450;&#20301;</h3></div>
-    <div class="card">
-      <div v-if="!rows.length" class="module-empty">&#24403;&#21069;&#25509;&#21475;&#26410;&#36820;&#22238;&#20132;&#21449;&#23450;&#20301;&#25968;&#25454;</div>
-      <div v-else class="heat-mock">
-        <div class="heat-head" :style="{ '--cross-cols': columns.length }"><span>&#22320;&#21306;</span><span v-for="column in columns" :key="column.code" :title="column.name">{{ column.name }}</span></div>
-        <button v-for="row in rows" :key="row.code" class="heat-row" :style="{ '--cross-cols': columns.length }" @click="emit('select', row)"><span>{{ row.name }}</span><i v-for="cell in row.cells" :key="cell.code" :class="cell.value >= 0 ? 'heat-pos' : 'heat-neg'" :style="{ opacity: Math.max(.25, Math.abs(cell.value) / max) }" :title="`${row.name} · ${cell.name}`" @mouseenter="showCell(row, cell, $event)" @mouseleave="clearCell">{{ cell.value >= 0 ? '+' : '' }}{{ cell.value.toFixed(2) }}</i></button>
-        <div v-if="hovered" class="heat-tooltip" :style="tooltipStyle"><strong>{{ hovered.row.name }} · {{ hovered.cell.name }}</strong><span>&#36104;&#29486; <b>{{ hovered.cell.value >= 0 ? '+' : '' }}{{ hovered.cell.value.toFixed(2) }} pp</b></span></div>
-        <div class="heat-legend"><span>&#25302;&#32047;</span><div class="heat-scale"><i></i><b>0</b></div><span>&#25289;&#21160;</span></div>
-      </div>
-    </div>
-  </section>
+  <section class="group"><div class="group-head"><h3><span class="idx">&#20294;</span>&#20132;&#21449;&#23450;&#20301;</h3></div><div class="card"><div v-if="!rows.length" class="module-empty">当前接口未返回交叉定位数据</div><EChart v-else :option="option" height="540px" @click="chartClick" /></div></section>
 </template>
