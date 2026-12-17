@@ -812,7 +812,7 @@ watch(grain, (next) => {
       next === "day" || next === "range"
         ? "2025-10-17"
         : periodOptions.value[1] || periodOptions.value[0] || "2025-10-17";
-});
+}, { flush: "sync" });
 watch(compare, (next) => {
   if (next === "custom")
     customCompare.value =
@@ -822,6 +822,7 @@ watch(compare, (next) => {
 });
 onMounted(async () => {
   try {
+    cachedFilterKey = "";
     [regionItems.value, industryItems.value] = await Promise.all([
       getDictionary("regions"),
       getDictionary("industries"),

@@ -112,10 +112,10 @@ const waterfallOption = computed(() => {
           color: "#35425a",
           fontSize: 11,
           formatter: (params: any) =>
-            index === 0 || index === heights.length - 1
+            params.dataIndex === 0 || params.dataIndex === heights.length - 1
               ? Number(params.value).toFixed(2)
-              : (changes[index - 1] >= 0 ? "+" : "") +
-                changes[index - 1].toFixed(2),
+              : (changes[params.dataIndex - 1] >= 0 ? "+" : "") +
+                changes[params.dataIndex - 1].toFixed(2),
         },
       },
     ],
