@@ -11,22 +11,28 @@ const emit = defineEmits<{
 const root = ref<HTMLElement | null>(null);
 let chart: EChartsType | null = null;
 let observer: ResizeObserver | null = null;
+let mounted = false;
 function render() {
   if (chart) chart.setOption(props.option, true);
 }
 onMounted(() => {
   if (!root.value) return;
+  mounted = true;
   chart = echarts.init(root.value);
-  chart.on("click", (params) => emit("click", params));
-  chart.on("mouseover", (params) => emit("mouseover", params));
-  chart.on("mouseout", (params) => emit("mouseout", params));
+  chart.on("click", (params) => { if (mounted) emit("click", params); });
+  chart.on("mouseover", (params) => { if (mounted) emit("mouseover", params); });
+  chart.on("mouseout", (params) => { if (mounted) emit("mouseout", params); });
   render();
   observer = new ResizeObserver(() => chart?.resize());
   observer.observe(root.value);
 });
 watch(() => props.option, render, { deep: true });
 onBeforeUnmount(() => {
+  mounted = false;
   observer?.disconnect();
+  chart?.off("click");
+  chart?.off("mouseover");
+  chart?.off("mouseout");
   chart?.dispose();
   chart = null;
 });

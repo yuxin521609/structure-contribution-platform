@@ -55,9 +55,12 @@ const option = computed(() => ({
     {
       type: "custom",
       renderItem: (params: any, api: any) => {
-        const y = api.coord([0, params.data[1]])[1];
-        const x1 = api.coord([params.data[0], params.data[1]])[0];
-        const x2 = api.coord([params.data[2], params.data[1]])[0];
+        const rowIndex = params.dataIndex;
+        const previousValue = api.value(0);
+        const currentValue = api.value(2);
+        const y = api.coord([0, rowIndex])[1];
+        const x1 = api.coord([previousValue, rowIndex])[0];
+        const x2 = api.coord([currentValue, rowIndex])[0];
         return {
           type: "group",
           children: [
