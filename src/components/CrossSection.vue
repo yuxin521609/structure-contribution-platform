@@ -71,6 +71,12 @@ const option = computed(() => {
             `${params.data[2] >= 0 ? "+" : ""}${Number(params.data[2]).toFixed(2)}`,
         },
         itemStyle: { borderColor: "#fff", borderWidth: 5, borderRadius: 9 },
+        emphasis: {
+          itemStyle: {
+            shadowBlur: 16,
+            shadowColor: "rgba(15,23,42,.18)",
+          },
+        },
       },
     ],
   };
