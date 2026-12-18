@@ -28,6 +28,7 @@ const option = computed(() => {
     },
     xAxis: {
       type: "category" as const,
+      position: "top" as const,
       data: props.columns.map((column) => column.name),
       splitArea: { show: false },
       axisLine: { show: false },
@@ -50,17 +51,9 @@ const option = computed(() => {
       axisLabel: { color: "#4a5468", fontSize: 13 },
     },
     visualMap: {
+      show: false,
       min: -max,
       max,
-      calculable: false,
-      orient: "horizontal" as const,
-      left: "center",
-      bottom: 10,
-      itemWidth: 270,
-      itemHeight: 10,
-      text: ["拉动", "抵消"],
-      textGap: 10,
-      textStyle: { color: "#8a93a3", fontSize: 12 },
       inRange: { color: ["#5f88a6", "#eef1f3", "#b5473a"] },
     },
     series: [
@@ -97,6 +90,15 @@ function chartClick(params: any) {
         当前接口未返回交叉定位数据
       </div>
       <EChart v-else :option="option" height="540px" @click="chartClick" />
+      <div v-if="rows.length" class="cross-legend" aria-label="交叉定位图例">
+        <span>抵消</span><i><b></b></i><span>拉动</span>
+      </div>
     </div>
   </section>
 </template>
+<style scoped>
+.cross-legend { display:flex; align-items:center; justify-content:center; gap:10px; margin:-18px auto 16px; color:#8a93a3; font-size:12px; }
+.cross-legend i { position:relative; display:block; width:270px; height:10px; border-radius:99px; background:linear-gradient(90deg,#5f88a6 0%,#eef1f3 50%,#b5473a 100%); }
+.cross-legend i::after { content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; border-radius:50%; background:#fff; border:1px solid #c7cdd5; transform:translate(-50%,-50%); }
+.cross-legend b { position:absolute; left:50%; bottom:12px; width:1px; height:5px; background:#c7cdd5; transform:translateX(-50%); }
+</style>
