@@ -1,5 +1,6 @@
 ﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import * as XLSX from "xlsx";
 import {
   getCrossAnalysis,
   getDictionary,
@@ -788,14 +789,40 @@ const fmtOptional = (value: number | null | undefined) =>
 const bridgeLabel = (value: string | undefined) =>
   value ? value.slice(0, 7).replace("-", "年") + "月" : "";
 function downloadTemplate() {
-  const csv =
-    "\\ufeffmetric_type,stat_date,region_code,industry_code,time_point,value,unit,remarkenergy,2026-12-01,130000,IND_021,,1234.56,kWh,load,2026-12-01,130000,IND_021,19:15,29120,MW,";
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "structure-contribution-import-template.csv";
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const headers = ["指标类型", "统计日期", "地区编码", "行业编码", "时间点", "数值", "单位", "备注"];
+  const descriptions = [
+    ["指标类型", "是", "energy / load", "energy=用电量；load=用电负荷"],
+    ["统计日期", "是", "2025-12-01", "YYYY-MM-DD，不得晚于当前日期前一天"],
+    ["地区编码", "是", "110000", "从地区字典选择国家行政区编码或BIZ自定义编码"],
+    ["行业编码", "是", "IND_021", "从行业字典选择编码，不填写行业名称"],
+    ["时间点", "负荷必填", "19:15", "用电量留空；负荷必须提供每天完整96个15分钟点"],
+    ["数值", "是", "1234.56", "非负数字，不带千分位和单位文本"],
+    ["单位", "是", "kWh / MW", "用电量必须kWh；用电负荷必须MW"],
+    ["备注", "否", "月度补报", "说明信息，不参与计算"],
+  ];
+  const energyExample = ["energy", "2025-12-01", "110000", "IND_021", "", 1234.56, "kWh", "用电量示例"];
+  const loadExamples = Array.from({ length: 96 }, (_, index) => [
+    "load",
+    "2025-12-01",
+    "110000",
+    "IND_021",
+    `${String(Math.floor(index / 4)).padStart(2, "0")}:${String((index % 4) * 15).padStart(2, "0")}`,
+    29120 + index,
+    "MW",
+    "负荷示例（每天96点）",
+  ]);
+  const book = XLSX.utils.book_new();
+  const addSheet = (name: string, rows: unknown[][], widths: number[]) => {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet["!freeze"] = { xSplit: 0, ySplit: 1 };
+    sheet["!autofilter"] = { ref: `A1:${String.fromCharCode(64 + Math.min(widths.length, 26))}${rows.length}` };
+    sheet["!cols"] = widths.map((wch) => ({ wch }));
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  };
+  addSheet("导入数据", [headers], [14, 16, 16, 16, 12, 14, 12, 24]);
+  addSheet("字段说明", [["字段", "必填", "示例", "说明"], ...descriptions], [16, 12, 24, 72]);
+  addSheet("示例数据", [headers, energyExample, ...loadExamples], [14, 16, 16, 16, 12, 14, 12, 24]);
+  XLSX.writeFile(book, "结构贡献分解_数据导入模板.xlsx");
   notify("\u6a21\u677f\u5df2\u4e0b\u8f7d");
 }
 function importData() {
