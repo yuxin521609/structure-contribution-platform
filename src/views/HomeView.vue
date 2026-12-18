@@ -47,6 +47,7 @@ const analysisResult = ref<AnalysisResponse | null>(null);
 const analysisResults = ref<Partial<Record<Dimension, AnalysisResponse>>>({});
 const trendResults = ref<AnalysisResponse[]>([]);
 const crossResult = ref<CrossResponse | null>(null);
+const crossHoverName = ref<string | null>(null);
 const appliedMetric = ref<Metric>("energy");
 const appliedProvince = ref("national");
 const appliedCity = ref("all");
@@ -1134,6 +1135,7 @@ onMounted(async () => {
         <TrendSection
           :points="trendPoints"
           :max="trendMax"
+          :highlight-name="crossHoverName"
           @select="selectTrend"
         />
         <CrossSection
@@ -1141,6 +1143,7 @@ onMounted(async () => {
           :columns="crossColumns"
           :max="crossMax"
           @select="selectCrossRow"
+          @hover="crossHoverName = $event?.name ?? null"
         />
       </main>
     </div>

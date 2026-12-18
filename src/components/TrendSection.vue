@@ -7,7 +7,7 @@ type Point = {
   response: { growth_rate?: number | null };
   segments: Segment[];
 };
-const props = defineProps<{ points: Point[]; max: number }>();
+const props = defineProps<{ points: Point[]; max: number; highlightName?: string | null }>();
 const emit = defineEmits<{ select: [point: Point] }>();
 const legend = computed(() => [
   ...new Set(
@@ -44,7 +44,7 @@ const option = computed(() => {
     type: "bar" as const,
     stack: "contribution",
     barMaxWidth: 42,
-    itemStyle: { color: color(name, index), borderRadius: 6 },
+    itemStyle: { color: color(name, index), borderRadius: 6, opacity: props.highlightName ? (name === props.highlightName ? 1 : 0.22) : 1 },
     data: props.points.map(
       (point) =>
         point.segments.find((segment) => segment.name === name)?.value ?? 0,

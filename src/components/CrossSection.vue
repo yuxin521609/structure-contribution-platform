@@ -8,7 +8,10 @@ const props = defineProps<{
   columns: Array<{ code: string; name: string }>;
   max: number;
 }>();
-const emit = defineEmits<{ select: [row: Row] }>();
+const emit = defineEmits<{
+  select: [row: Row];
+  hover: [cell: Cell | null];
+}>();
 const option = computed(() => {
   const max = Math.max(props.max, 0.01);
   return {
@@ -85,6 +88,14 @@ function chartClick(params: any) {
   const row = props.rows[params.data?.[1]];
   if (row) emit("select", row);
 }
+function chartHover(params: any) {
+  const data = params?.data;
+  const column = Array.isArray(data) ? props.columns[data[0]] : undefined;
+  emit("hover", column ? { code: column.code, name: column.name, value: Number(data[2] ?? 0) } : null);
+}
+function chartLeave() {
+  emit("hover", null);
+}
 </script>
 <template>
   <section class="group">
@@ -95,7 +106,7 @@ function chartClick(params: any) {
       <div v-if="!rows.length" class="module-empty">
         当前接口未返回交叉定位数据
       </div>
-      <EChart v-else :option="option" height="540px" @click="chartClick" />
+      <EChart v-else :option="option" height="540px" @click="chartClick" @mouseover="chartHover" @mouseout="chartLeave" />
       <div v-if="rows.length" class="cross-legend" aria-label="交叉定位图例">
         <span>抵消</span><i><b></b></i><span>拉动</span>
       </div>
