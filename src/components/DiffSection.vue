@@ -110,11 +110,7 @@ function chartClick(params: any) {
     <div class="diff-grid">
       <div class="card sub diff-chart">
         <div class="sub-head">贡献变化</div>
-        <div class="diff-legend">
-          <span><i class="previous-dot"></i>上期贡献</span
-          ><span><i class="current-dot"></i>本期贡献</span>
-        </div>
-        <EChart :option="option" height="300px" @click="chartClick" />
+        <EChart :option="option" height="520px" @click="chartClick" />
       </div>
       <div class="card sub diff-side">
         <div class="sub-head">增速差</div>
