@@ -14,6 +14,7 @@ const props = defineProps<{
   totalCurrent: number;
   totalChange: number;
   displayUnit: string;
+  displayScale: number;
   maxValue: number;
   growthRate: number;
   growthDifference: number | null;
@@ -39,16 +40,16 @@ const waterfallOption = computed(() => {
     ...steps.map((step: any) => step.item.name),
     "统计期",
   ];
-  let running = props.totalCompare / 100000000;
+  let running = props.totalCompare / props.displayScale;
   const levels = [running];
   const changes = steps.map(
-    (step: any) => (step.item.change_value ?? 0) / 100000000,
+    (step: any) => (step.item.change_value ?? 0) / props.displayScale,
   );
   for (const change of changes) {
     running += change;
     levels.push(running);
   }
-  levels.push(props.totalCurrent / 100000000);
+  levels.push(props.totalCurrent / props.displayScale);
   const base = [
     0,
     ...changes.map((change: number, index: number) =>
@@ -195,7 +196,7 @@ function waterfallClick(params: any) {
                     ></i></span
                   ><em>{{ fmtOptional(item.contribution_pp) }}</em>
                 </td>
-                <td>{{ fmt((item.change_value ?? 0) / 100000000) }}</td>
+                <td>{{ fmt((item.change_value ?? 0) / displayScale) }}</td>
                 <td>
                   {{
                     item.contribution_rate == null
@@ -211,7 +212,7 @@ function waterfallClick(params: any) {
                 <td></td>
                 <td>合计</td>
                 <td>{{ fmtOptional(growthRate) }}</td>
-                <td>{{ fmt(totalChange / 100000000) }}</td>
+                <td>{{ fmt(totalChange / displayScale) }}</td>
                 <td>100%</td>
                 <td>{{ fmtOptional(growthDifference) }}</td>
               </tr>

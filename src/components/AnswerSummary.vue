@@ -14,6 +14,9 @@ const props = defineProps<{
   unit: string;
   totalCurrent: number;
   totalCompare: number;
+  displayScale: number;
+  compareLabel: string;
+  previousCompareLabel: string;
 }>();
 const fmt = (value: number | null) =>
   value == null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
@@ -35,7 +38,7 @@ const fmt = (value: number | null) =>
         </h2>
         <p class="lede">
           {{ growthRate >= 0 ? "增加" : "减少" }}
-          {{ (totalChange / 100000000).toFixed(2) }}
+          {{ (totalChange / displayScale).toFixed(2) }}
           {{ unit }}，较上期增速{{
             growthDifference != null && growthDifference >= 0 ? "扩大" : "放缓"
           }}
@@ -69,27 +72,27 @@ const fmt = (value: number | null) =>
       <div class="kpis">
         <div class="kpi">
           <span>统计周期</span
-          ><strong>{{ (totalCurrent / 100000000).toFixed(2) }}</strong
+          ><strong>{{ (totalCurrent / displayScale).toFixed(2) }}</strong
           ><small>{{ unit }}</small>
         </div>
         <div class="kpi">
           <span>对比周期</span
-          ><strong>{{ (totalCompare / 100000000).toFixed(2) }}</strong
+          ><strong>{{ (totalCompare / displayScale).toFixed(2) }}</strong
           ><small>{{ unit }}</small>
         </div>
         <div class="kpi">
           <span>变化量</span
-          ><strong class="pos">{{ fmt(totalChange / 100000000) }}</strong
+          ><strong class="pos">{{ fmt(totalChange / displayScale) }}</strong
           ><small>{{ unit }}</small>
         </div>
         <div class="kpi">
           <span>本期增速</span
           ><strong class="pos">{{ fmt(growthRate) }}%</strong
-          ><small>同比</small>
+          ><small>{{ compareLabel }}</small>
         </div>
         <div class="kpi">
           <span>上期增速</span><strong>{{ fmt(previousGrowthRate) }}%</strong
-          ><small>上期同比</small>
+          ><small>{{ previousCompareLabel }}</small>
         </div>
         <div class="kpi">
           <span>增速差</span

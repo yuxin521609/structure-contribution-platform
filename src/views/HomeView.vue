@@ -12,6 +12,7 @@ import {
   type Dimension as ApiDimension,
   type Granularity,
   type Metric,
+  type CompareMode,
 } from "../api/analysis";
 import BreakdownCard from "../components/BreakdownCard.vue";
 import TrendSection from "../components/TrendSection.vue";
@@ -28,6 +29,7 @@ const city = ref("all");
 const scope = ref("all");
 const grain = ref("month");
 const compare = ref("yoy");
+const appliedCompare = ref<CompareMode>("yoy");
 const period = ref("2026-12-01");
 const rangeEnd = ref("2026-12-15");
 const customCompare = ref("2025-10-17");
@@ -95,13 +97,13 @@ const displayRows = (
     ),
   }));
 const industries = computed(() =>
-  displayRows(analysisResults.value.industry?.rows, industryItems.value),
+  displayRows(analysisResults.value.industry?.rows, industryItems.value).sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0)),
 );
 const sectors = computed(() =>
-  displayRows(analysisResults.value.sector?.rows, industryItems.value),
+  displayRows(analysisResults.value.sector?.rows, industryItems.value).sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0)),
 );
 const regions = computed(() =>
-  displayRows(analysisResults.value.region?.rows, regionItems.value),
+  displayRows(analysisResults.value.region?.rows, regionItems.value).sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0)),
 );
 const items = computed(() =>
   dimension.value === "region"
@@ -140,7 +142,7 @@ const bridgeItems = computed(() => {
   const ranked = [...items.value].sort(
     (a, b) => Math.abs(b.change_value ?? 0) - Math.abs(a.change_value ?? 0),
   );
-  const keep = ranked.length > 6 ? ranked.slice(0, 6) : ranked;
+  const keep = ranked.length > 5 ? ranked.slice(0, 4) : ranked;
   if (ranked.length <= keep.length) return keep;
   const rest = ranked.slice(keep.length);
   return [
@@ -244,8 +246,13 @@ const appliedRegionLabel = computed(() =>
       (appliedCity.value === "all" ? "" : appliedCity.value),
 );
 const appliedScopeLabel = computed(
-  () =>
-    ({
+  () => {
+    const dictionaryName = industryItems.value.find(
+      (item) => String(item.industry_code) === appliedScope.value,
+    );
+    return dictionaryName
+      ? industryDisplayName(dictionaryName)
+      : ({
       all: "全社会",
       "ind:primary": "第一产业",
       "ind:secondary": "第二产业",
@@ -256,7 +263,8 @@ const appliedScopeLabel = computed(
       "sec:transport": "交通运输、仓储和邮政业",
       "sec:it": "信息传输、软件和信息技术服务业",
       "sec:resident": "城乡居民生活用电",
-    })[appliedScope.value] || "全社会",
+      })[appliedScope.value] || "全社会";
+  },
 );
 const appliedMetricLabel = computed(() =>
   appliedMetric.value === "energy" ? "用电量" : "用电负荷",
@@ -270,9 +278,7 @@ const apiDimension = computed<ApiDimension>(() =>
       : "industry",
 );
 const apiGranularity = computed(
-  () =>
-    (({ dekad: "month" }) as Record<string, string>)[grain.value] ||
-    grain.value,
+  () => grain.value,
 );
 const industrySelectOptions = computed(() =>
   industryItems.value.filter(
@@ -404,7 +410,7 @@ const comparePeriodLabel = computed(() =>
   compare.value === "custom"
     ? customCompare.value.replaceAll("-", ".")
     : compare.value === "mom"
-      ? "上月同长度周期"
+      ? grain.value === "month" ? "上月" : "上一周期"
       : `去年同期（${grainLabel.value}）`,
 );
 const daysBetween = computed(() => {
@@ -505,6 +511,8 @@ function formatTrendLabel(value: string) {
   if (grain.value === "quarter")
     return `${date.getFullYear()}年第${Math.floor(date.getMonth() / 3) + 1}季度`;
   if (grain.value === "week") return `${date.getMonth() + 1}/${date.getDate()}`;
+  if (grain.value === "dekad")
+    return `${date.getMonth() + 1}月${date.getDate() <= 10 ? "上旬" : date.getDate() <= 20 ? "中旬" : "下旬"}`;
   return date.getMonth() === 0
     ? `${date.getFullYear()}年1月`
     : `${date.getMonth() + 1}月`;
@@ -515,6 +523,7 @@ function shiftAnchor(value: string, offset: number) {
   else if (grain.value === "quarter")
     date.setMonth(date.getMonth() + offset * 3);
   else if (grain.value === "week") date.setDate(date.getDate() + offset * 7);
+  else if (grain.value === "dekad") date.setDate(date.getDate() + offset * 10);
   else if (grain.value === "day") date.setDate(date.getDate() + offset);
   else if (grain.value === "range")
     date.setDate(date.getDate() + offset * daysBetween.value);
@@ -598,6 +607,7 @@ async function apply() {
     rangeEnd.value,
     compare.value,
     customCompare.value,
+    dimension.value,
   ].join("|");
   if (
     cachedFilterKey === filterKey &&
@@ -634,8 +644,9 @@ async function apply() {
       region_code: selectedRegion?.region_code as string | undefined,
       industry_code: scopeCode.value,
     };
-    const trendAnchors = Array.from({ length: 12 }, (_, index) =>
-      shiftAnchor(period.value, index - 11),
+    const trendCount = ({ day: 14, range: 8, week: 12, dekad: 12, month: 12, quarter: 8, year: 4 } as Record<string, number>)[grain.value] || 12;
+    const trendAnchors = Array.from({ length: trendCount }, (_, index) =>
+      shiftAnchor(period.value, index - (trendCount - 1)),
     );
     const trendRangeEnds =
       grain.value === "range"
@@ -699,6 +710,7 @@ async function apply() {
       notify(`${failedModules.join("、")}加载失败，请稍后重试`, "error");
     }
     if (overviewSettled.status === "fulfilled") cachedFilterKey = filterKey;
+    if (overviewSettled.status === "fulfilled") appliedCompare.value = compare.value as CompareMode;
     commitAppliedFilters();
     dirty.value = false;
     notify("\u5df2\u52a0\u8f7d\u5206\u6790\u7ed3\u679c");
@@ -730,6 +742,7 @@ function reset() {
   scope.value = "all";
   grain.value = "month";
   compare.value = "yoy";
+  appliedCompare.value = "yoy";
   period.value = "2026-12-01";
   rangeEnd.value = "2026-12-15";
   customCompare.value = "2025-10-17";
@@ -740,9 +753,9 @@ function reset() {
 function dimensionDisabledReason(next: Dimension) {
   if (next === "region" && appliedCity.value !== "all")
     return "\u5df2\u9650\u5b9a\u5230\u5730\u5e02";
-  if (next === "industry" && appliedScope.value.startsWith("ind:"))
+  if (next === "industry" && appliedScope.value !== "all")
     return "已限定到产业";
-  if (next === "sector" && appliedScope.value.startsWith("sec:"))
+  if (next === "sector" && appliedScope.value !== "all")
     return "\u5df2\u9650\u5b9a\u5230\u884c\u4e1a";
   return "";
 }
@@ -755,27 +768,11 @@ function selectDimension(next: Dimension) {
   tableExpanded.value = false;
   void apply();
 }
-const INDUSTRY_SCOPE: Record<string, string> = {
-  第一产业: "ind:primary",
-  第二产业: "ind:secondary",
-  第三产业: "ind:tertiary",
-  城乡居民生活用电: "sec:resident",
-};
-const SECTOR_SCOPE: Record<string, string> = {
-  "农、林、牧、渔业": "sec:agri",
-  工业: "sec:manufacture",
-  建筑业: "sec:construction",
-  "交通运输、仓储和邮政业": "sec:transport",
-  "信息传输、软件和信息技术服务业": "sec:it",
-  城乡居民生活用电: "sec:resident",
-};
-function selectData(item: { name: string; contribution_pp?: number | null }) {
+function selectData(item: { code?: string; name: string; contribution_pp?: number | null }) {
   if (dimension.value === "region") {
     province.value = item.name;
     city.value = "all";
-  } else if (dimension.value === "industry")
-    scope.value = INDUSTRY_SCOPE[item.name] || scope.value;
-  else scope.value = SECTOR_SCOPE[item.name] || scope.value;
+  } else if (item.code) scope.value = item.code;
   notify(`\u5df2\u5207\u6362\u5230${item.name}`);
   void apply();
 }
@@ -1146,6 +1143,9 @@ onMounted(async () => {
             :unit="appliedDisplayUnit"
             :total-current="totalCurrent"
             :total-compare="totalCompare"
+            :display-scale="appliedDisplayScale"
+            :compare-label="appliedCompare === 'mom' ? '环比' : appliedCompare === 'custom' ? '较对比期' : '同比'"
+            :previous-compare-label="appliedCompare === 'mom' ? '上期环比' : appliedCompare === 'custom' ? '上期较对比期' : '上期同比'"
           />
           <div v-if="overviewLoading" class="module-mask">
             <span class="module-spinner" aria-hidden="true"></span>
@@ -1179,6 +1179,7 @@ onMounted(async () => {
             :total-current="totalCurrent"
             :total-change="totalChange"
             :display-unit="appliedDisplayUnit"
+            :display-scale="appliedDisplayScale"
             :max-value="maxValue"
             :growth-rate="growthRate"
             :growth-difference="growthDifference"

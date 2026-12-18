@@ -7,6 +7,7 @@ export type Granularity =
   | "half_year"
   | "quarter"
   | "month"
+  | "dekad"
   | "week"
   | "day"
   | "hour"
