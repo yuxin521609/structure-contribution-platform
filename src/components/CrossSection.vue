@@ -25,9 +25,10 @@ const option = computed(() => {
       borderWidth: 0,
       textStyle: { color: "#fff", fontSize: 12 },
       formatter: (params: any) => {
-        const row = props.rows[params.data[1]];
-        const column = props.columns[params.data[0]];
-        const value = params.data[2] as number;
+        const data = Array.isArray(params?.value) ? params.value : params?.data?.value;
+        const row = props.rows[data?.[1]];
+        const column = props.columns[data?.[0]];
+        const value = Number(data?.[2] ?? 0);
         return `<strong>${row?.name ?? ""} · ${column?.name ?? ""}</strong><br/>贡献  <b>${value >= 0 ? "+" : ""}${value.toFixed(2)} pp</b>`;
       },
     },
@@ -77,8 +78,11 @@ const option = computed(() => {
           color: "#fff",
           fontSize: 13,
           fontWeight: 600,
-          formatter: (params: any) =>
-            `${params.data[2] >= 0 ? "+" : ""}${Number(params.data[2]).toFixed(2)}`,
+          formatter: (params: any) => {
+            const data = Array.isArray(params?.value) ? params.value : params?.data?.value;
+            const value = Number(data?.[2] ?? 0);
+            return `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
+          },
         },
         itemStyle: { borderColor: "#fff", borderWidth: 5, borderRadius: 9 },
         emphasis: {
@@ -92,7 +96,8 @@ const option = computed(() => {
   };
 });
 function chartClick(params: any) {
-  const row = props.rows[params.data?.[1]];
+  const data = Array.isArray(params?.value) ? params.value : params?.data?.value;
+  const row = props.rows[data?.[1]];
   if (row) emit("select", row);
 }
 function chartHover(params: any) {
