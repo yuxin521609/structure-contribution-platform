@@ -621,6 +621,9 @@ async function apply() {
       granularity: apiGranularity.value as Granularity,
       anchor: period.value,
       range_end: grain.value === "range" ? rangeEnd.value : undefined,
+      compare_mode: compare.value,
+      compare_anchor:
+        compare.value === "custom" ? customCompare.value : undefined,
       region_code: selectedRegion?.region_code as string | undefined,
       industry_code: scopeCode.value,
     };

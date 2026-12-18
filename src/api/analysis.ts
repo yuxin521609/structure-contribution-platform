@@ -11,6 +11,7 @@ export type Granularity =
   | "day"
   | "hour"
   | "range";
+export type CompareMode = "yoy" | "mom" | "custom";
 
 export interface DictionaryItem {
   [key: string]: unknown;
@@ -113,6 +114,9 @@ export async function getAnalysis(params: {
   granularity: Granularity;
   anchor: string;
   range_end?: string;
+  compare_mode?: CompareMode;
+  compare_anchor?: string;
+  compare_range_end?: string;
   hour?: number;
   region_code?: string;
   industry_code?: string;
@@ -126,6 +130,9 @@ export async function getCrossAnalysis(params: {
   granularity: Granularity;
   anchor: string;
   range_end?: string;
+  compare_mode?: CompareMode;
+  compare_anchor?: string;
+  compare_range_end?: string;
   hour?: number;
   region_code?: string;
   industry_code?: string;
@@ -140,6 +147,9 @@ export async function getTrendAnalysis(params: {
   granularity: Granularity;
   anchor: string[];
   range_end?: string[];
+  compare_mode?: CompareMode;
+  compare_anchor?: string;
+  compare_range_end?: string;
   hour?: number;
   region_code?: string;
   industry_code?: string;
@@ -156,6 +166,9 @@ export async function getOverviewAnalysis(params: {
   granularity: Granularity;
   anchor: string;
   range_end?: string;
+  compare_mode?: CompareMode;
+  compare_anchor?: string;
+  compare_range_end?: string;
   hour?: number;
   region_code?: string;
   industry_code?: string;
