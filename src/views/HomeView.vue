@@ -801,7 +801,7 @@ function downloadTemplate() {
     ["备注", "否", "月度补报", "说明信息，不参与计算"],
   ];
   const energyExample = ["energy", "2025-12-01", "110000", "IND_021", "", 1234.56, "kWh", "用电量示例"];
-  const loadExamples = Array.from({ length: 96 }, (_, index) => [
+  const loadExamples = Array.from({ length: 9 }, (_, index) => [
     "load",
     "2025-12-01",
     "110000",
@@ -809,7 +809,7 @@ function downloadTemplate() {
     `${String(Math.floor(index / 4)).padStart(2, "0")}:${String((index % 4) * 15).padStart(2, "0")}`,
     29120 + index,
     "MW",
-    "负荷示例（每天96点）",
+    "负荷示例（正式导入每天需96点）",
   ]);
   const book = XLSX.utils.book_new();
   const addSheet = (name: string, rows: unknown[][], widths: number[]) => {
