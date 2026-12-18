@@ -42,6 +42,9 @@ const sourceName = ref("示意数据");
 const scopeOpen = ref(false);
 const fileInput = ref<HTMLInputElement>();
 const loading = ref(false);
+const overviewLoading = ref(false);
+const trendLoading = ref(false);
+const crossLoading = ref(false);
 const errorMessage = ref("");
 const analysisResult = ref<AnalysisResponse | null>(null);
 const analysisResults = ref<Partial<Record<Dimension, AnalysisResponse>>>({});
@@ -58,6 +61,7 @@ const cityItems = ref<DictionaryItem[]>([]);
 type ToastType = "info" | "success" | "error";
 const toastType = ref<ToastType>("info");
 let toastTimer: number | undefined;
+let applyDebounceTimer: number | undefined;
 let requestVersion = 0;
 let cachedFilterKey = "";
 
@@ -609,6 +613,9 @@ async function apply() {
   }
   const version = ++requestVersion;
   loading.value = true;
+  overviewLoading.value = true;
+  trendLoading.value = true;
+  crossLoading.value = true;
   errorMessage.value = "";
   try {
     const selectedRegion = [...regionItems.value, ...cityItems.value].find(
@@ -627,15 +634,6 @@ async function apply() {
       region_code: selectedRegion?.region_code as string | undefined,
       industry_code: scopeCode.value,
     };
-    const overviewResult = await getOverviewAnalysis(base);
-    if (version !== requestVersion) return;
-    analysisResults.value = {
-      industry: overviewResult.industry,
-      sector: overviewResult.sector,
-      region: overviewResult.region,
-    };
-    analysisResult.value =
-      analysisResults.value[dimension.value] || overviewResult.industry;
     const trendAnchors = Array.from({ length: 12 }, (_, index) =>
       shiftAnchor(period.value, index - 11),
     );
@@ -645,30 +643,62 @@ async function apply() {
             shiftAnchor(rangeEnd.value, index - (trendAnchors.length - 1)),
           )
         : undefined;
-    const [trendSettled, crossSettled] = await Promise.all([
-      Promise.allSettled([
-        getTrendAnalysis({
-          ...base,
-          dimension: apiDimension.value,
-          anchor: trendAnchors,
-          range_end: trendRangeEnds,
-        }),
-      ]),
-      Promise.allSettled([
-        getCrossAnalysis({
-          ...base,
-          anchor: period.value,
-          range_end: grain.value === "range" ? rangeEnd.value : undefined,
-        }),
-      ]),
+    const finishModule = (module: "overview" | "trend" | "cross") => {
+      if (version !== requestVersion) return;
+      if (module === "overview") overviewLoading.value = false;
+      if (module === "trend") trendLoading.value = false;
+      if (module === "cross") crossLoading.value = false;
+    };
+    const overviewPromise = getOverviewAnalysis(base)
+      .then((overviewResult) => {
+        if (version !== requestVersion) return overviewResult;
+        analysisResults.value = {
+          industry: overviewResult.industry,
+          sector: overviewResult.sector,
+          region: overviewResult.region,
+        };
+        analysisResult.value =
+          analysisResults.value[dimension.value] || overviewResult.industry;
+        return overviewResult;
+      })
+      .finally(() => finishModule("overview"));
+    const trendPromise = getTrendAnalysis({
+      ...base,
+      dimension: apiDimension.value,
+      anchor: trendAnchors,
+      range_end: trendRangeEnds,
+    })
+      .then((trendResult) => {
+        if (version === requestVersion) trendResults.value = trendResult.points;
+        return trendResult;
+      })
+      .finally(() => finishModule("trend"));
+    const crossPromise = getCrossAnalysis({
+      ...base,
+      anchor: period.value,
+      range_end: grain.value === "range" ? rangeEnd.value : undefined,
+    })
+      .then((crossAnalysisResult) => {
+        if (version === requestVersion) crossResult.value = crossAnalysisResult;
+        return crossAnalysisResult;
+      })
+      .finally(() => finishModule("cross"));
+    const [overviewSettled, trendSettled, crossSettled] = await Promise.allSettled([
+      overviewPromise,
+      trendPromise,
+      crossPromise,
     ]);
-    trendResults.value =
-      trendSettled[0].status === "fulfilled"
-        ? trendSettled[0].value.points
-        : [];
-    crossResult.value =
-      crossSettled[0].status === "fulfilled" ? crossSettled[0].value : null;
-    cachedFilterKey = filterKey;
+    if (version !== requestVersion) return;
+    const failedModules = [
+      overviewSettled.status === "rejected" ? "总览" : "",
+      trendSettled.status === "rejected" ? "走势" : "",
+      crossSettled.status === "rejected" ? "交叉定位" : "",
+    ].filter(Boolean);
+    if (failedModules.length > 0) {
+      errorMessage.value = `${failedModules.join("、")}加载失败`;
+      notify(`${failedModules.join("、")}加载失败，请稍后重试`, "error");
+    }
+    if (overviewSettled.status === "fulfilled") cachedFilterKey = filterKey;
     commitAppliedFilters();
     dirty.value = false;
     notify("\u5df2\u52a0\u8f7d\u5206\u6790\u7ed3\u679c");
@@ -679,7 +709,19 @@ async function apply() {
     notify("接口请求失败，请检查后端服务", "error");
   } finally {
     loading.value = false;
+    if (version === requestVersion) {
+      overviewLoading.value = false;
+      trendLoading.value = false;
+      crossLoading.value = false;
+    }
   }
+}
+function handleApplyClick() {
+  if (applyDebounceTimer !== undefined) return;
+  applyDebounceTimer = window.setTimeout(() => {
+    applyDebounceTimer = undefined;
+  }, 500);
+  void apply();
 }
 function reset() {
   metric.value = "energy";
@@ -1067,9 +1109,14 @@ onMounted(async () => {
           <div v-else class="readout">{{ comparePeriodLabel }}</div>
         </div>
         <div class="actions">
-          <button class="btn primary" :class="{ pulse: dirty }" @click="apply">
+          <button
+            class="btn primary"
+            :class="{ pulse: dirty }"
+            :disabled="loading"
+            @click="handleApplyClick"
+          >
             拆解分析</button
-          ><button class="btn" @click="reset">重置</button>
+          ><button class="btn" :disabled="loading" @click="reset">重置</button>
         </div>
       </aside>
       <main class="main">
@@ -1083,71 +1130,107 @@ onMounted(async () => {
             >
           </div>
         </nav>
-        <AnswerSummary
-          :region-label="appliedRegionLabel"
-          :scope-label="appliedScopeLabel"
-          :metric-label="appliedMetricLabel"
-          :current-start="analysisResult?.period.current_start"
-          :current-end="analysisResult?.period.current_end"
-          :compare-start="analysisResult?.period.compare_start"
-          :compare-end="analysisResult?.period.compare_end"
-          :growth-rate="growthRate"
-          :previous-growth-rate="previousGrowthRate"
-          :growth-difference="growthDifference"
-          :total-change="totalChange"
-          :unit="appliedDisplayUnit"
-          :total-current="totalCurrent"
-          :total-compare="totalCompare"
-        />
-        <DimensionOverview
-          :cards="[
-            { title: '产业', list: industries },
-            { title: '行业', list: sectors },
-            { title: '地区', list: regions },
-          ]"
-          :dimension="dimension"
-          @select-dimension="selectDimension"
-          @select-data="selectData"
-        />
-        <BreakdownCard
-          :dimension="dimension"
-          :items="items"
-          :visible-items="visibleItems"
-          :analysis-result="analysisResult"
-          :bridge-model="bridgeModel"
-          :total-compare="totalCompare"
-          :total-current="totalCurrent"
-          :total-change="totalChange"
-          :display-unit="appliedDisplayUnit"
-          :max-value="maxValue"
-          :growth-rate="growthRate"
-          :growth-difference="growthDifference"
-          :table-expanded="tableExpanded"
-          @select-data="selectData"
-          @select-dimension="selectDimension"
-          @sort-by="sortBy"
-          @toggle-expanded="tableExpanded = !tableExpanded"
-        />
-        <DiffSection
-          :items="items"
-          :growth-rate="growthRate"
-          :previous-growth-rate="previousGrowthRate"
-          :growth-difference="growthDifference"
-          @select="selectData"
-        />
-        <TrendSection
-          :points="trendPoints"
-          :max="trendMax"
-          :highlight-name="crossHoverName"
-          @select="selectTrend"
-        />
-        <CrossSection
-          :rows="crossRows"
-          :columns="crossColumns"
-          :max="crossMax"
-          @select="selectCrossRow"
-          @hover="crossHoverName = $event?.name ?? null"
-        />
+        <section class="module-slot" :aria-busy="overviewLoading">
+          <AnswerSummary
+            :region-label="appliedRegionLabel"
+            :scope-label="appliedScopeLabel"
+            :metric-label="appliedMetricLabel"
+            :current-start="analysisResult?.period.current_start"
+            :current-end="analysisResult?.period.current_end"
+            :compare-start="analysisResult?.period.compare_start"
+            :compare-end="analysisResult?.period.compare_end"
+            :growth-rate="growthRate"
+            :previous-growth-rate="previousGrowthRate"
+            :growth-difference="growthDifference"
+            :total-change="totalChange"
+            :unit="appliedDisplayUnit"
+            :total-current="totalCurrent"
+            :total-compare="totalCompare"
+          />
+          <div v-if="overviewLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载总览</span>
+          </div>
+        </section>
+        <section class="module-slot" :aria-busy="overviewLoading">
+          <DimensionOverview
+            :cards="[
+              { title: '产业', list: industries },
+              { title: '行业', list: sectors },
+              { title: '地区', list: regions },
+            ]"
+            :dimension="dimension"
+            @select-dimension="selectDimension"
+            @select-data="selectData"
+          />
+          <div v-if="overviewLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载维度数据</span>
+          </div>
+        </section>
+        <section class="module-slot" :aria-busy="overviewLoading">
+          <BreakdownCard
+            :dimension="dimension"
+            :items="items"
+            :visible-items="visibleItems"
+            :analysis-result="analysisResult"
+            :bridge-model="bridgeModel"
+            :total-compare="totalCompare"
+            :total-current="totalCurrent"
+            :total-change="totalChange"
+            :display-unit="appliedDisplayUnit"
+            :max-value="maxValue"
+            :growth-rate="growthRate"
+            :growth-difference="growthDifference"
+            :table-expanded="tableExpanded"
+            @select-data="selectData"
+            @select-dimension="selectDimension"
+            @sort-by="sortBy"
+            @toggle-expanded="tableExpanded = !tableExpanded"
+          />
+          <div v-if="overviewLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载拆解数据</span>
+          </div>
+        </section>
+        <section class="module-slot" :aria-busy="overviewLoading">
+          <DiffSection
+            :items="items"
+            :growth-rate="growthRate"
+            :previous-growth-rate="previousGrowthRate"
+            :growth-difference="growthDifference"
+            @select="selectData"
+          />
+          <div v-if="overviewLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载差异数据</span>
+          </div>
+        </section>
+        <section class="module-slot" :aria-busy="trendLoading">
+          <TrendSection
+            :points="trendPoints"
+            :max="trendMax"
+            :highlight-name="crossHoverName"
+            @select="selectTrend"
+          />
+          <div v-if="trendLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载走势</span>
+          </div>
+        </section>
+        <section class="module-slot" :aria-busy="crossLoading">
+          <CrossSection
+            :rows="crossRows"
+            :columns="crossColumns"
+            :max="crossMax"
+            @select="selectCrossRow"
+            @hover="crossHoverName = $event?.name ?? null"
+          />
+          <div v-if="crossLoading" class="module-mask">
+            <span class="module-spinner" aria-hidden="true"></span>
+            <span>正在加载交叉定位</span>
+          </div>
+        </section>
       </main>
     </div>
     <div
@@ -1163,6 +1246,43 @@ onMounted(async () => {
 </template>
 
 <style>
+.module-slot {
+  position: relative;
+  min-width: 0;
+}
+.module-mask {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 92px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.76);
+  color: #566273;
+  font-size: 13px;
+  pointer-events: all;
+  backdrop-filter: blur(2px);
+}
+.module-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #d8e0ea;
+  border-top-color: #b94c3e;
+  border-radius: 50%;
+  animation: module-spin 0.75s linear infinite;
+}
+@keyframes module-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.btn:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
 .source-chip {
   display: inline-flex;
   align-items: center;
