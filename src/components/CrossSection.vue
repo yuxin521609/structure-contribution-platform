@@ -58,7 +58,7 @@ const option = computed(() => {
       bottom: 10,
       itemWidth: 270,
       itemHeight: 10,
-      text: ["拉动", "拖累"],
+      text: ["拉动", "抵消"],
       textGap: 10,
       textStyle: { color: "#8a93a3", fontSize: 12 },
       inRange: { color: ["#5f88a6", "#eef1f3", "#b5473a"] },
