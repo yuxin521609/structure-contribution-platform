@@ -101,4 +101,5 @@ function chartClick(params: any) {
 .cross-legend i { position:relative; display:block; width:270px; height:10px; border-radius:99px; background:linear-gradient(90deg,#5f88a6 0%,#eef1f3 50%,#b5473a 100%); }
 .cross-legend i::after { content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; border-radius:50%; background:#fff; border:1px solid #c7cdd5; transform:translate(-50%,-50%); }
 .cross-legend b { position:absolute; left:50%; bottom:12px; width:1px; height:5px; background:#c7cdd5; transform:translateX(-50%); }
+:deep(.echart-root) { cursor: pointer; }
 </style>
