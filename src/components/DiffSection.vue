@@ -20,6 +20,7 @@ const previous = (item: Item) =>
   (item.contribution_pp ?? 0) - (item.contribution_change_pp ?? 0);
 const rows = computed(() =>
   [...props.items]
+    .filter((item) => item.contribution_change_pp != null)
     .sort(
       (a, b) =>
         Math.abs(b.contribution_change_pp ?? 0) -
@@ -27,9 +28,14 @@ const rows = computed(() =>
     )
     .slice(0, 5),
 );
-const position = (value: number) => Math.min(92, Math.max(8, 50 + value * 12));
-const option = computed(() => ({
-  grid: { left: 110, right: 54, top: 24, bottom: 28, containLabel: true },
+const option = computed(() => {
+  const values = rows.value.flatMap((item) => [previous(item), item.contribution_pp ?? 0]);
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const pad = Math.max(0.05, (max - min) * 0.12);
+  return ({
+  grid: { left: 10, right: 24, top: 42, bottom: 28, containLabel: true },
+  legend: { top: 4, left: 0, icon: "circle", itemWidth: 9, itemHeight: 9, itemGap: 18, textStyle: { color: "#657083", fontSize: 12 }, data: ["上期贡献", "本期贡献"] },
   tooltip: {
     trigger: "item",
     backgroundColor: "rgba(38,45,57,.95)",
@@ -42,16 +48,18 @@ const option = computed(() => ({
         : "";
     },
   },
-  xAxis: { type: "value", min: 0, max: 100, show: false },
+  xAxis: { type: "value", min: Number((min - pad).toFixed(2)), max: Number((max + pad * 1.8).toFixed(2)), splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#8a93a3", fontSize: 10 } },
   yAxis: {
     type: "category",
     inverse: true,
     data: rows.value.map((item) => item.name),
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: "#4a5468", fontSize: 13 },
+    axisLabel: { color: "#4a5468", fontSize: 13, width: 170, overflow: "truncate", margin: 14 },
   },
   series: [
+    { type: "scatter", name: "上期贡献", data: rows.value.map((item, index) => [previous(item), index]), itemStyle: { color: "#b7c5d7" }, symbolSize: 11 },
+    { type: "scatter", name: "本期贡献", data: rows.value.map((item, index) => [item.contribution_pp ?? 0, index]), itemStyle: { color: "#3a6a8f" }, symbolSize: 12 },
     {
       type: "custom",
       renderItem: (params: any, api: any) => {
@@ -64,32 +72,31 @@ const option = computed(() => ({
         return {
           type: "group",
           children: [
+            { type: "rect", silent: true, shape: { x: params.coordSys.x, y: y - 3, width: params.coordSys.width, height: 6, r: 3 }, style: { fill: "#f1f4f9" } },
+            { type: "line", silent: true, shape: { x1: api.coord([0, rowIndex])[0], y1: y - 10, x2: api.coord([0, rowIndex])[0], y2: y + 10 }, style: { stroke: "#cbd5e1", lineWidth: 1 } },
             {
-              type: "line",
-              shape: { x1, y1: y, x2, y2: y },
-              style: { stroke: "#d99586", lineWidth: 2 },
+              type: "rect", silent: true,
+              shape: { x: Math.min(x1, x2), y: y - 4, width: Math.max(1, Math.abs(x2 - x1)), height: 8, r: 4 },
+              style: { fill: (api.value(2) - api.value(0)) >= 0 ? "#b5473a" : "#5f88a6", opacity: .72 },
             },
             {
               type: "circle",
-              shape: { cx: x1, cy: y, r: 7 },
-              style: { fill: "#fff", stroke: "#b7c5d7", lineWidth: 3 },
+              shape: { cx: x1, cy: y, r: 5.5 },
+              style: { fill: "#fff", stroke: "#b7c5d7", lineWidth: 2 },
             },
             {
               type: "circle",
-              shape: { cx: x2, cy: y, r: 8 },
-              style: { fill: "#3a6a8f", stroke: "#3a6a8f" },
+              shape: { cx: x2, cy: y, r: 6 },
+              style: { fill: "#3a6a8f", stroke: "#fff", lineWidth: 2 },
             },
           ],
         };
       },
-      data: rows.value.map((item, index) => [
-        position(previous(item)),
-        index,
-        position(item.contribution_pp ?? 0),
-      ]),
+      data: rows.value.map((item, index) => [previous(item), index, item.contribution_pp ?? 0]),
     },
   ],
-}));
+  });
+});
 function chartClick(params: any) {
   const item = rows.value[params.data?.[1]];
   if (item) emit("select", item);
