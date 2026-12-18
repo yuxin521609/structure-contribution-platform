@@ -819,9 +819,9 @@ function downloadTemplate() {
     sheet["!cols"] = widths.map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(book, sheet, name);
   };
+  addSheet("填写示例", [headers, energyExample, ...loadExamples], [14, 16, 16, 16, 12, 14, 12, 24]);
   addSheet("导入数据", [headers], [14, 16, 16, 16, 12, 14, 12, 24]);
   addSheet("字段说明", [["字段", "必填", "示例", "说明"], ...descriptions], [16, 12, 24, 72]);
-  addSheet("示例数据", [headers, energyExample, ...loadExamples], [14, 16, 16, 16, 12, 14, 12, 24]);
   XLSX.writeFile(book, "结构贡献分解_数据导入模板.xlsx");
   notify("\u6a21\u677f\u5df2\u4e0b\u8f7d");
 }
