@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import EChart from "./EChart.vue";
 type Cell = { code: string; name: string; value: number };
 type Row = { code: string; name: string; cells: Cell[] };
@@ -12,8 +12,10 @@ const emit = defineEmits<{
   select: [row: Row];
   hover: [cell: Cell | null];
 }>();
+const legendHoverValue = ref<number | null>(null);
 const option = computed(() => {
   const max = Math.max(props.max, 0.01);
+  const tolerance = Math.max(max * 0.08, 0.02);
   return {
     animationDuration: 300,
     grid: { left: 72, right: 18, top: 54, bottom: 74, containLabel: true },
@@ -63,7 +65,12 @@ const option = computed(() => {
       {
         type: "heatmap" as const,
         data: props.rows.flatMap((row, y) =>
-          row.cells.map((cell, x) => [x, y, cell.value]),
+          row.cells.map((cell, x) => ({
+            value: [x, y, cell.value],
+            itemStyle: legendHoverValue.value == null || Math.abs(cell.value - legendHoverValue.value) <= tolerance
+              ? { opacity: 1 }
+              : { opacity: 0.18 },
+          })),
         ),
         label: {
           show: true,
@@ -96,6 +103,16 @@ function chartHover(params: any) {
 function chartLeave() {
   emit("hover", null);
 }
+function legendMove(event: PointerEvent) {
+  const target = event.currentTarget as HTMLElement;
+  const rect = target.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const max = Math.max(props.max, 0.01);
+  legendHoverValue.value = (ratio * 2 - 1) * max;
+}
+function legendLeave() {
+  legendHoverValue.value = null;
+}
 </script>
 <template>
   <section class="group">
@@ -108,7 +125,7 @@ function chartLeave() {
       </div>
       <EChart v-else :option="option" height="540px" @click="chartClick" @mouseover="chartHover" @mouseout="chartLeave" />
       <div v-if="rows.length" class="cross-legend" aria-label="交叉定位图例">
-        <span>抵消</span><i><b></b></i><span>拉动</span>
+        <span>抵消</span><i @pointermove="legendMove" @pointerleave="legendLeave"><b :style="{ left: `${legendHoverValue == null ? 50 : ((legendHoverValue / Math.max(max, .01) + 1) / 2) * 100}%` }"></b><em v-if="legendHoverValue != null">≈ {{ legendHoverValue.toFixed(2) }}</em></i><span>拉动</span>
       </div>
     </div>
   </section>
@@ -118,5 +135,6 @@ function chartLeave() {
 .cross-legend i { position:relative; display:block; width:270px; height:10px; border-radius:99px; background:linear-gradient(90deg,#5f88a6 0%,#eef1f3 50%,#b5473a 100%); }
 .cross-legend i::after { content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; border-radius:50%; background:#fff; border:1px solid #c7cdd5; transform:translate(-50%,-50%); }
 .cross-legend b { position:absolute; left:50%; bottom:12px; width:1px; height:5px; background:#c7cdd5; transform:translateX(-50%); }
+.cross-legend em { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); color:#8a93a3; font-size:11px; font-style:normal; white-space:nowrap; }
 :deep(.echart-root) { cursor: pointer; }
 </style>
