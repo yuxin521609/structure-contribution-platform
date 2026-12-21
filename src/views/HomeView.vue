@@ -1126,6 +1126,7 @@ onMounted(async () => {
           ><input
             v-if="compare === 'custom'"
             v-model="customCompare"
+            class="date-input compare-date-input"
             type="date"
             min="2021-01-01"
             max="2026-12-31"
