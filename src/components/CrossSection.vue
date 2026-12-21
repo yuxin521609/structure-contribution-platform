@@ -13,12 +13,13 @@ const emit = defineEmits<{
   hover: [cell: Cell | null];
 }>();
 const legendHoverValue = ref<number | null>(null);
+const chartHeight = computed(() => `${Math.max(300, props.rows.length * 36 + 80)}px`);
 const option = computed(() => {
   const max = Math.max(props.max, 0.01);
   const tolerance = Math.max(max * 0.08, 0.02);
   return {
     animationDuration: 300,
-    grid: { left: 72, right: 18, top: 54, bottom: 74, containLabel: true },
+    grid: { left: 4, right: 4, top: 34, bottom: 46, containLabel: true },
     tooltip: {
       position: "top",
       backgroundColor: "rgba(38,45,57,.95)",
@@ -44,17 +45,16 @@ const option = computed(() => {
         fontSize: 12,
         interval: 0,
         width: 96,
-        overflow: "break",
-        lineHeight: 16,
+        overflow: "truncate",
       },
     },
     yAxis: {
       type: "category" as const,
       data: props.rows.map((row) => row.name),
-      inverse: false,
+      inverse: true,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: "#4a5468", fontSize: 13 },
+      axisLabel: { color: "#4a5468", fontSize: 12, margin: 14 },
     },
     visualMap: {
       show: false,
@@ -128,7 +128,7 @@ function legendLeave() {
       <div v-if="!rows.length" class="module-empty">
         当前接口未返回交叉定位数据
       </div>
-      <EChart v-else :option="option" height="540px" @click="chartClick" @mouseover="chartHover" @mouseout="chartLeave" />
+      <EChart v-else :option="option" :height="chartHeight" @click="chartClick" @mouseover="chartHover" @mouseout="chartLeave" />
       <div v-if="rows.length" class="cross-legend" aria-label="交叉定位图例">
         <span>抵消</span><i @pointermove="legendMove" @pointerleave="legendLeave"><b :style="{ left: `${legendHoverValue == null ? 50 : ((legendHoverValue / Math.max(max, .01) + 1) / 2) * 100}%` }"></b><em v-if="legendHoverValue != null">≈ {{ legendHoverValue.toFixed(2) }}</em></i><span>拉动</span>
       </div>
@@ -136,7 +136,7 @@ function legendLeave() {
   </section>
 </template>
 <style scoped>
-.cross-legend { display:flex; align-items:center; justify-content:center; gap:10px; margin:-18px auto 16px; color:#8a93a3; font-size:12px; }
+.cross-legend { display:flex; align-items:center; justify-content:center; gap:10px; margin:-4px auto 4px; color:#8a93a3; font-size:12px; }
 .cross-legend i { position:relative; display:block; width:270px; height:10px; border-radius:99px; background:linear-gradient(90deg,#5f88a6 0%,#eef1f3 50%,#b5473a 100%); }
 .cross-legend i::after { content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; border-radius:50%; background:#fff; border:1px solid #c7cdd5; transform:translate(-50%,-50%); }
 .cross-legend b { position:absolute; left:50%; bottom:12px; width:1px; height:5px; background:#c7cdd5; transform:translateX(-50%); }

@@ -16,6 +16,8 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [item: Item] }>();
 const fmt = (value: number | null | undefined) =>
   value == null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
+const toneClass = (value: number | null | undefined) =>
+  value == null ? "muted" : value >= 0 ? "pos" : "neg";
 const previous = (item: Item) =>
   (item.contribution_pp ?? 0) - (item.contribution_change_pp ?? 0);
 const rows = computed(() =>
@@ -30,9 +32,11 @@ const rows = computed(() =>
 );
 const option = computed(() => {
   const values = rows.value.flatMap((item) => [previous(item), item.contribution_pp ?? 0]);
-  const min = Math.min(0, ...values);
-  const max = Math.max(0, ...values);
-  const pad = Math.max(0.05, (max - min) * 0.12);
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const pad = Math.max(0.05, (high - low) * 0.12);
+  const xmin = low < 0 ? low - pad : 0;
+  const xmax = high + pad * 1.8;
   return ({
   grid: { left: 10, right: 24, top: 42, bottom: 28, containLabel: true },
   legend: { top: 4, left: 0, icon: "circle", itemWidth: 9, itemHeight: 9, itemGap: 18, textStyle: { color: "#657083", fontSize: 12 }, data: ["上期贡献", "本期贡献"] },
@@ -48,7 +52,7 @@ const option = computed(() => {
         : "";
     },
   },
-  xAxis: { type: "value", min: Number((min - pad).toFixed(2)), max: Number((max + pad * 1.8).toFixed(2)), splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#8a93a3", fontSize: 10 } },
+  xAxis: { type: "value", min: Number(xmin.toFixed(2)), max: Number(xmax.toFixed(2)), splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#8a93a3", fontSize: 10 } },
   yAxis: {
     type: "category",
     inverse: true,
@@ -66,9 +70,14 @@ const option = computed(() => {
         const rowIndex = params.dataIndex;
         const previousValue = api.value(0);
         const currentValue = api.value(2);
+        const difference = currentValue - previousValue;
+        const positive = difference >= 0;
         const y = api.coord([0, rowIndex])[1];
         const x1 = api.coord([previousValue, rowIndex])[0];
         const x2 = api.coord([currentValue, rowIndex])[0];
+        const right = Math.max(x1, x2);
+        const label = `${difference >= 0 ? "+" : ""}${difference.toFixed(2)}`;
+        const labelWidth = label.length * 7.2 + 16;
         return {
           type: "group",
           children: [
@@ -88,6 +97,27 @@ const option = computed(() => {
               type: "circle",
               shape: { cx: x2, cy: y, r: 6 },
               style: { fill: "#3a6a8f", stroke: "#fff", lineWidth: 2 },
+            },
+            {
+              type: "rect",
+              silent: true,
+              shape: { x: right + 18, y: y - 10, width: labelWidth, height: 20, r: 10 },
+              style: {
+                fill: positive ? "rgba(181,71,58,.1)" : "rgba(58,106,143,.1)",
+              },
+            },
+            {
+              type: "text",
+              silent: true,
+              style: {
+                x: right + 18 + labelWidth / 2,
+                y,
+                text: label,
+                fill: positive ? "#a63d31" : "#335f80",
+                font: "700 11px Microsoft YaHei, sans-serif",
+                align: "center",
+                verticalAlign: "middle",
+              },
             },
           ],
         };
@@ -140,7 +170,7 @@ function chartClick(params: any) {
                   width: `${Math.min(100, Math.abs(previousGrowthRate ?? 0) * 10)}%`,
                 }"
               ></b></i
-            ><strong>{{ fmt(previousGrowthRate) }}%</strong>
+            ><strong class="muted">{{ fmt(previousGrowthRate) }}%</strong>
           </p>
         </div>
         <div class="diff-group">
@@ -152,7 +182,7 @@ function chartClick(params: any) {
             :key="item.code"
           >
             <span>{{ item.name }}</span
-            ><b>{{ fmt(item.contribution_change_pp) }}</b>
+            ><b :class="toneClass(item.contribution_change_pp)">{{ fmt(item.contribution_change_pp) }}</b>
           </p>
           <h4>贡献减少最多</h4>
           <p
@@ -162,9 +192,9 @@ function chartClick(params: any) {
             :key="item.code"
           >
             <span>{{ item.name }}</span
-            ><b>{{ fmt(item.contribution_change_pp) }}</b>
+            ><b :class="toneClass(item.contribution_change_pp)">{{ fmt(item.contribution_change_pp) }}</b>
           </p>
-          <p class="direction"><span>方向发生反转</span><b>无</b></p>
+          <p class="direction"><span>方向发生反转</span><b class="muted">无</b></p>
         </div>
       </div>
     </div>

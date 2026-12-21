@@ -8,7 +8,6 @@ type Point = {
   segments: Segment[];
 };
 const props = defineProps<{ points: Point[]; max: number; highlightName?: string | null }>();
-const emit = defineEmits<{ select: [point: Point] }>();
 const legend = computed(() => [
   ...new Set(
     props.points.flatMap((point) =>
@@ -43,7 +42,8 @@ const option = computed(() => {
     name,
     type: "bar" as const,
     stack: "contribution",
-    barMaxWidth: 42,
+    barMaxWidth: 18,
+    barCategoryGap: "52%",
     itemStyle: { color: color(name, index), borderRadius: 6, opacity: props.highlightName ? (name === props.highlightName ? 1 : 0.22) : 1 },
     data: props.points.map(
       (point) =>
@@ -149,10 +149,6 @@ const option = computed(() => {
     ],
   };
 });
-function chartClick(params: any) {
-  const point = props.points[params.dataIndex];
-  if (point) emit("select", point);
-}
 </script>
 <template>
   <section class="group">
@@ -163,7 +159,7 @@ function chartClick(params: any) {
       <div v-if="!points.length" class="module-empty">
         当前接口未返回走势数据
       </div>
-      <EChart v-else :option="option" height="390px" @click="chartClick" />
+      <EChart v-else :option="option" height="390px" />
     </div>
   </section>
 </template>

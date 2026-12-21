@@ -113,6 +113,17 @@ const items = computed(() =>
       ? sectors.value
       : industries.value,
 );
+const insightRows = computed(() =>
+  displayRows(
+    analysisResult.value?.rows,
+    dimension.value === "region" ? regionItems.value : industryItems.value,
+  ).map((row) =>
+    row.code === "IND_006" ? { ...row, name: "城乡居民生活用电" } : row,
+  ),
+);
+const insightDimensionLabel = computed(() =>
+  dimension.value === "region" ? "地区" : dimension.value === "sector" ? "行业" : "产业",
+);
 const sortValue = (item: AnalysisResponse["rows"][number]) => {
   if (sortKey.value === "name") return item.name;
   if (sortKey.value === "change") return item.change_value ?? 0;
@@ -228,6 +239,39 @@ const selectedIndustry = computed(() =>
   industryItems.value.find(
     (item) => String(item.industry_code) === scope.value,
   ),
+);
+const canShowCross = (
+  scopeValue: string,
+  provinceValue: string,
+  cityValue: string,
+) => {
+  if (cityValue !== "all") return false;
+  const selectedProvince = regionItems.value.find(
+    (item) => item.region_name === provinceValue,
+  );
+  const hasRegionBreakdown =
+    provinceValue === "national" ||
+    regionItems.value.some(
+      (item) =>
+        String(item.parent_region_code) === String(selectedProvince?.region_code),
+    );
+  if (!hasRegionBreakdown) return false;
+  if (scopeValue === "all") return true;
+  const selected = industryItems.value.find(
+    (item) => String(item.industry_code) === scopeValue,
+  );
+  if (selected?.level_type !== "sector") return false;
+  return (
+    industryItems.value.filter(
+      (item) =>
+        item.level_type === "major" &&
+        String(item.sector_code) === scopeValue &&
+        item.active !== false,
+    ).length > 1
+  );
+};
+const crossAllowed = computed(() =>
+  canShowCross(appliedScope.value, appliedProvince.value, appliedCity.value),
 );
 const industryDisplayName = (item: DictionaryItem) =>
   String(item.industry_code) === "IND_006"
@@ -414,6 +458,33 @@ const comparePeriodLabel = computed(() =>
       ? grain.value === "month" ? "上月" : "上一周期"
       : `去年同期（${grainLabel.value}）`,
 );
+const formatPeriodRange = (start?: string, end?: string) => {
+  if (!start || !end) return "数据不足";
+  if (["year", "quarter", "month", "dekad"].includes(grain.value))
+    return formatPeriodOption(start);
+  if (grain.value === "week") return formatPeriodOption(start);
+  if (start === end) return start.replaceAll("-", ".");
+  const from = start.replaceAll("-", ".");
+  const to = end.replaceAll("-", ".");
+  const days =
+    Math.round(
+      (Date.parse(`${end}T00:00:00`) - Date.parse(`${start}T00:00:00`)) /
+        86400000,
+    ) + 1;
+  return `${from}—${to}（${days}天）`;
+};
+const appliedComparePeriodLabel = computed(() =>
+  formatPeriodRange(
+    analysisResult.value?.period.compare_start,
+    analysisResult.value?.period.compare_end,
+  ),
+);
+const appliedReferenceLabel = computed(() =>
+  analysisResult.value?.period.previous_start &&
+  analysisResult.value?.period.previous_compare_start
+    ? `${formatPeriodRange(analysisResult.value.period.previous_start, analysisResult.value.period.previous_end)} 较 ${formatPeriodRange(analysisResult.value.period.previous_compare_start, analysisResult.value.period.previous_compare_end)}`
+    : "数据不足，无法计算上期变化",
+);
 const daysBetween = computed(() => {
   const start = Date.parse(period.value),
     end = Date.parse(rangeEnd.value);
@@ -531,13 +602,6 @@ function shiftAnchor(value: string, offset: number) {
   else date.setMonth(date.getMonth() + offset);
   return isoDate(date);
 }
-function selectTrend(point: { label: string; response: AnalysisResponse }) {
-  period.value = point.response.period.current_start;
-  if (grain.value === "range")
-    rangeEnd.value = point.response.period.current_end;
-  void apply();
-  notify(`\u5df2\u5207\u6362\u5230${point.label}`);
-}
 function selectCrossRow(row: { code: string; name: string }) {
   const item = regionItems.value.find(
     (candidate) => String(candidate.region_code || candidate.code) === row.code,
@@ -628,6 +692,11 @@ async function apply() {
   trendLoading.value = true;
   crossLoading.value = true;
   errorMessage.value = "";
+  // 新一轮查询开始后清空旧结果，避免接口失败时继续展示上一轮数据。
+  analysisResult.value = null;
+  analysisResults.value = {};
+  trendResults.value = [];
+  crossResult.value = null;
   try {
     const selectedRegion = [...regionItems.value, ...cityItems.value].find(
       (item) =>
@@ -685,16 +754,22 @@ async function apply() {
         return trendResult;
       })
       .finally(() => finishModule("trend"));
-    const crossPromise = getCrossAnalysis({
-      ...base,
-      anchor: period.value,
-      range_end: grain.value === "range" ? rangeEnd.value : undefined,
-    })
-      .then((crossAnalysisResult) => {
-        if (version === requestVersion) crossResult.value = crossAnalysisResult;
-        return crossAnalysisResult;
-      })
-      .finally(() => finishModule("cross"));
+    const crossPromise = canShowCross(scope.value, province.value, city.value)
+      ? getCrossAnalysis({
+          ...base,
+          anchor: period.value,
+          range_end: grain.value === "range" ? rangeEnd.value : undefined,
+        })
+          .then((crossAnalysisResult) => {
+            if (version === requestVersion) crossResult.value = crossAnalysisResult;
+            return crossAnalysisResult;
+          })
+          .finally(() => finishModule("cross"))
+      : Promise.resolve(null).then(() => {
+          crossResult.value = null;
+          crossLoading.value = false;
+          return null;
+        });
     const [overviewSettled, trendSettled, crossSettled] = await Promise.allSettled([
       overviewPromise,
       trendPromise,
@@ -710,11 +785,15 @@ async function apply() {
       errorMessage.value = `${failedModules.join("、")}加载失败`;
       notify(`${failedModules.join("、")}加载失败，请稍后重试`, "error");
     }
-    if (overviewSettled.status === "fulfilled") cachedFilterKey = filterKey;
-    if (overviewSettled.status === "fulfilled") appliedCompare.value = compare.value as CompareMode;
-    commitAppliedFilters();
-    dirty.value = false;
-    notify("\u5df2\u52a0\u8f7d\u5206\u6790\u7ed3\u679c");
+    if (overviewSettled.status === "fulfilled") {
+      cachedFilterKey = filterKey;
+      appliedCompare.value = compare.value as CompareMode;
+      commitAppliedFilters();
+      dirty.value = false;
+      if (failedModules.length === 0) notify("\u5df2\u52a0\u8f7d\u5206\u6790\u7ed3\u679c");
+    } else {
+      dirty.value = true;
+    }
     if (window.innerWidth < 901) drawerOpen.value = false;
   } catch (error) {
     errorMessage.value =
@@ -1123,15 +1202,21 @@ onMounted(async () => {
         </div>
         <div class="field">
           <span class="label">对比周期</span
-          ><input
-            v-if="compare === 'custom'"
-            v-model="customCompare"
-            class="date-input compare-date-input"
-            type="date"
-            min="2021-01-01"
-            max="2026-12-31"
-          />
-          <div v-else class="readout">{{ comparePeriodLabel }}</div>
+          ><div v-if="compare === 'custom'" class="compare-custom-wrap">
+            <input
+              v-model="customCompare"
+              class="date-input compare-date-input"
+              type="date"
+              min="2021-01-01"
+              max="2026-12-31"
+            />
+            <div class="compare-period-detail">{{ appliedComparePeriodLabel }}</div>
+          </div>
+          <div v-else class="readout">{{ appliedComparePeriodLabel || comparePeriodLabel }}</div>
+        </div>
+        <div v-if="analysisResult?.period" class="ref-note compare-reference-note">
+          <b>上期参照</b>
+          <span>{{ appliedReferenceLabel }}</span>
         </div>
         <div class="actions">
           <button
@@ -1174,6 +1259,8 @@ onMounted(async () => {
             :display-scale="appliedDisplayScale"
             :compare-label="appliedCompare === 'mom' ? '环比' : appliedCompare === 'custom' ? '较对比期' : '同比'"
             :previous-compare-label="appliedCompare === 'mom' ? '上期环比' : appliedCompare === 'custom' ? '上期较对比期' : '上期同比'"
+            :dimension-label="insightDimensionLabel"
+            :analysis-rows="insightRows"
           />
           <div v-if="overviewLoading" class="module-mask">
             <span class="module-spinner" aria-hidden="true"></span>
@@ -1240,14 +1327,13 @@ onMounted(async () => {
             :points="trendPoints"
             :max="trendMax"
             :highlight-name="crossHoverName"
-            @select="selectTrend"
           />
           <div v-if="trendLoading" class="module-mask">
             <span class="module-spinner" aria-hidden="true"></span>
             <span>正在加载走势</span>
           </div>
         </section>
-        <section class="module-slot" :aria-busy="crossLoading">
+        <section v-if="crossAllowed" class="module-slot" :aria-busy="crossLoading">
           <CrossSection
             :rows="crossRows"
             :columns="crossColumns"
@@ -1275,9 +1361,77 @@ onMounted(async () => {
 </template>
 
 <style>
+.seg button.active,
+.tabs button.active,
+.quick button.active {
+  background: #fff !important;
+  color: #2f3a4f !important;
+  font-weight: 600;
+  box-shadow:
+    0 1px 4px rgba(15, 23, 42, 0.16),
+    inset 0 0 0 1px rgba(47, 58, 79, 0.08);
+  position: relative;
+  z-index: 1;
+}
+.table-more {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 16px;
+  border: 1px solid rgba(47, 58, 79, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #2f3a4f;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.table-more:hover {
+  border-color: rgba(47, 58, 79, 0.28);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+table.rank tfoot td:first-child {
+  border-top: 0 !important;
+}
+#breakdownCard table.rank td.bar-col em.pos,
+#breakdownCard table.rank tfoot td.pos {
+  color: var(--pos);
+}
+#breakdownCard table.rank td.bar-col em.neg,
+#breakdownCard table.rank td.neg,
+#breakdownCard table.rank tfoot td.neg {
+  color: var(--neg);
+}
+#breakdownCard table.rank tfoot td.bar-col {
+  display: block;
+  text-align: right;
+}
 .module-slot {
   position: relative;
   min-width: 0;
+}
+.compare-custom-wrap {
+  display: grid;
+  gap: 7px;
+}
+.compare-period-detail {
+  padding: 8px 12px;
+  border: 1px dashed rgba(30, 35, 45, 0.18);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.compare-reference-note {
+  margin-top: -5px;
+  margin-bottom: 18px;
+}
+.compare-reference-note b {
+  margin-bottom: 4px;
 }
 .module-mask {
   position: absolute;
@@ -2113,7 +2267,7 @@ onMounted(async () => {
   margin-left: -9px;
 }
 .diff-side {
-  padding: 22px;
+  padding: 24px 28px;
 }
 .diff-total {
   position: relative;
@@ -2173,7 +2327,7 @@ onMounted(async () => {
   color: var(--ink-2);
 }
 .diff-group {
-  padding-top: 18px;
+  padding: 18px 0 0;
 }
 .diff-group h4 {
   margin: 12px 0 8px;
@@ -2191,6 +2345,13 @@ onMounted(async () => {
 }
 .diff-group .neg {
   color: #3a6a8f;
+}
+.diff-group b.pos {
+  color: var(--pos);
+}
+.diff-group b.muted,
+.diff-rates strong.muted {
+  color: var(--muted);
 }
 .direction {
   margin-top: 14px !important;
