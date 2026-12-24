@@ -183,9 +183,13 @@ export async function getOverviewAnalysis(params: {
 export async function importDataset(file: File, operatorId?: string) {
   const form = new FormData();
   form.append("file", file);
+  const importApiKey = import.meta.env.VITE_IMPORT_API_KEY;
   const { data } = await http.post("/dataset/import", form, {
     params: { operator_id: operatorId },
-    headers: { "Content-Type": "multipart/form-data" },
+    headers: {
+      "Content-Type": "multipart/form-data",
+      ...(importApiKey ? { "X-Import-Key": importApiKey } : {}),
+    },
   });
   return data;
 }

@@ -17,3 +17,5 @@ npm run build
 ```
 
 接口地址通过 `.env.example` 中的 `VITE_API_BASE_URL` 配置。
+
+内网部署时请复制 `.env.production.example` 为 `.env.production`，确保它与后端 Nginx 的 `/api/structure/` 反代前缀一致，再执行 `npm run build`。

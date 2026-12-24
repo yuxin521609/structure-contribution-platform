@@ -31,9 +31,26 @@ const scope = ref("all");
 const grain = ref("month");
 const compare = ref("yoy");
 const appliedCompare = ref<CompareMode>("yoy");
-const period = ref("2026-12-01");
-const rangeEnd = ref("2026-12-15");
-const customCompare = ref("2025-10-17");
+const initialYesterday = new Date();
+initialYesterday.setHours(0, 0, 0, 0);
+initialYesterday.setDate(initialYesterday.getDate() - 1);
+const initialYesterdayIso = `${initialYesterday.getFullYear()}-${String(initialYesterday.getMonth() + 1).padStart(2, "0")}-${String(initialYesterday.getDate()).padStart(2, "0")}`;
+const initialMonthIso = `${initialYesterday.getFullYear()}-${String(initialYesterday.getMonth() + 1).padStart(2, "0")}-01`;
+const initialCustomCompareDate = new Date(initialYesterday);
+const initialCustomDay = initialCustomCompareDate.getDate();
+initialCustomCompareDate.setDate(1);
+initialCustomCompareDate.setFullYear(initialCustomCompareDate.getFullYear() - 1);
+const initialCustomLastDay = new Date(
+  initialCustomCompareDate.getFullYear(),
+  initialCustomCompareDate.getMonth() + 1,
+  0,
+).getDate();
+initialCustomCompareDate.setDate(Math.min(initialCustomDay, initialCustomLastDay));
+const initialCustomCompareIso = `${initialCustomCompareDate.getFullYear()}-${String(initialCustomCompareDate.getMonth() + 1).padStart(2, "0")}-${String(initialCustomCompareDate.getDate()).padStart(2, "0")}`;
+const period = ref(initialMonthIso);
+const rangeEnd = ref(initialYesterdayIso);
+const customCompare = ref(initialCustomCompareIso);
+const maxSelectableDate = initialYesterdayIso;
 const dimension = ref<Dimension>("industry");
 const dirty = ref(true);
 const toast = ref("");
@@ -386,21 +403,39 @@ const isoDate = (date: Date) =>
 const demoPeriodOptions = (kind: string) => {
   const out: string[] = [];
   const start = new Date(2021, 0, 1);
+  const latest = new Date();
+  latest.setHours(0, 0, 0, 0);
+  latest.setDate(latest.getDate() - 1);
+  const currentMonth = new Date(latest.getFullYear(), latest.getMonth(), 1);
+  const currentQuarter = new Date(
+    latest.getFullYear(),
+    Math.floor(latest.getMonth() / 3) * 3,
+    1,
+  );
+  const currentDekad = new Date(
+    latest.getFullYear(),
+    latest.getMonth(),
+    latest.getDate() <= 10 ? 1 : latest.getDate() <= 20 ? 11 : 21,
+  );
+  const currentWeek = new Date(latest);
+  currentWeek.setDate(
+    currentWeek.getDate() - (currentWeek.getDay() || 7) + 1,
+  );
   if (kind === "year")
-    for (let y = 2026; y >= 2021; y--) out.push(`${y}-01-01`);
+    for (let y = latest.getFullYear(); y >= 2021; y--) out.push(`${y}-01-01`);
   else if (kind === "quarter")
-    for (let d = new Date(2026, 9, 1); d >= start; d.setMonth(d.getMonth() - 3))
+    for (let d = currentQuarter; d >= start; d.setMonth(d.getMonth() - 3))
       out.push(isoDate(d));
   else if (kind === "month")
     for (
-      let d = new Date(2026, 11, 1);
+      let d = currentMonth;
       d >= start;
       d.setMonth(d.getMonth() - 1)
     )
       out.push(isoDate(d));
   else if (kind === "dekad")
     for (
-      let d = new Date(2026, 11, 21);
+      let d = currentDekad;
       d >= start;
       d.setDate(d.getDate() - 10)
     )
@@ -414,7 +449,7 @@ const demoPeriodOptions = (kind: string) => {
         ),
       );
   else if (kind === "week")
-    for (let d = new Date(2026, 11, 7); d >= start; d.setDate(d.getDate() - 7))
+    for (let d = currentWeek; d >= start; d.setDate(d.getDate() - 7))
       out.push(isoDate(d));
   return [...new Set(out)];
 };
@@ -602,29 +637,6 @@ function shiftAnchor(value: string, offset: number) {
   else date.setMonth(date.getMonth() + offset);
   return isoDate(date);
 }
-function selectCrossRow(row: { code: string; name: string }) {
-  const item = regionItems.value.find(
-    (candidate) => String(candidate.region_code || candidate.code) === row.code,
-  );
-  if (item?.region_type === "city") {
-    const parent = regionItems.value.find(
-      (candidate) =>
-        String(candidate.region_code || candidate.code) ===
-        String(item.parent_region_code),
-    );
-    if (parent) province.value = String(parent.region_name);
-    city.value = row.name;
-    cityItems.value = regionItems.value.filter(
-      (candidate) =>
-        String(candidate.parent_region_code) ===
-        String(item.parent_region_code),
-    );
-  } else {
-    province.value = row.name;
-    city.value = "all";
-  }
-  void apply();
-}
 function notify(text: string, type: ToastType = "info") {
   toast.value = text;
   toastType.value = type;
@@ -800,8 +812,8 @@ async function apply() {
       error instanceof Error ? error.message : "接口请求失败";
     notify("接口请求失败，请检查后端服务", "error");
   } finally {
-    loading.value = false;
     if (version === requestVersion) {
+      loading.value = false;
       overviewLoading.value = false;
       trendLoading.value = false;
       crossLoading.value = false;
@@ -823,27 +835,14 @@ function reset() {
   grain.value = "month";
   compare.value = "yoy";
   appliedCompare.value = "yoy";
-  period.value = "2026-12-01";
-  rangeEnd.value = "2026-12-15";
-  customCompare.value = "2025-10-17";
+  period.value = initialMonthIso;
+  rangeEnd.value = initialYesterdayIso;
+  customCompare.value = initialCustomCompareIso;
   dimension.value = "industry";
   dirty.value = true;
   void apply();
 }
-function dimensionDisabledReason(next: Dimension) {
-  if (next === "region" && appliedCity.value !== "all")
-    return "\u5df2\u9650\u5b9a\u5230\u5730\u5e02";
-  if (next === "industry" && appliedScope.value !== "all")
-    return "已限定到产业";
-  if (next === "sector" && appliedScope.value !== "all")
-    return "\u5df2\u9650\u5b9a\u5230\u884c\u4e1a";
-  return "";
-}
-function isDimensionAvailable(next: Dimension) {
-  return !dimensionDisabledReason(next);
-}
 function selectDimension(next: Dimension) {
-  if (!isDimensionAvailable(next)) return;
   dimension.value = next;
   tableExpanded.value = false;
   void apply();
@@ -852,8 +851,29 @@ function selectData(item: { code?: string; name: string; contribution_pp?: numbe
   if (dimension.value === "region") {
     province.value = item.name;
     city.value = "all";
-  } else if (item.code) scope.value = item.code;
-  notify(`\u5df2\u5207\u6362\u5230${item.name}`);
+  } else if (item.code) {
+    scope.value = item.code;
+  }
+  notify(`\u5df2切换到${item.name}`);
+  void apply();
+}
+function selectCrossRow(row: { code: string; name: string }) {
+  const item = regionItems.value.find(
+    (candidate) => String(candidate.region_code || candidate.code) === row.code,
+  );
+  if (item?.region_type === "city") {
+    const parent = regionItems.value.find(
+      (candidate) => String(candidate.region_code || candidate.code) === String(item.parent_region_code),
+    );
+    if (parent) province.value = String(parent.region_name);
+    city.value = row.name;
+    cityItems.value = regionItems.value.filter(
+      (candidate) => String(candidate.parent_region_code) === String(item.parent_region_code),
+    );
+  } else {
+    province.value = row.name;
+    city.value = "all";
+  }
   void apply();
 }
 function sortBy(key: SortKey) {
@@ -867,29 +887,60 @@ const fmtOptional = (value: number | null | undefined) =>
   value == null ? "—" : fmt(value);
 const bridgeLabel = (value: string | undefined) =>
   value ? value.slice(0, 7).replace("-", "年") + "月" : "";
+function dictionaryPath(items: DictionaryItem[], code: string, codeKey: string, nameKey: string, parentKey: string) {
+  const byCode = new Map(items.map((item) => [String(item[codeKey] ?? ""), item]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let current = code;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const item = byCode.get(current);
+    if (!item) break;
+    if (item.region_type !== "nation") names.unshift(String(item[nameKey] ?? ""));
+    current = String(item[parentKey] ?? "");
+  }
+  return names.filter(Boolean).join(" / ");
+}
 function downloadTemplate() {
-  const headers = ["指标类型", "统计日期", "地区编码", "行业编码", "时间点", "数值", "单位", "备注"];
+  const headers = ["指标类型", "统计日期", "地区", "行业或产业", "时间点", "数值", "单位", "备注"];
   const descriptions = [
-    ["指标类型", "是", "energy / load", "energy=用电量；load=用电负荷"],
+    ["指标类型", "是", "用电量 / 用电负荷", "也可填写 energy / load"],
     ["统计日期", "是", "2025-12-01", "YYYY-MM-DD，不得晚于当前日期前一天"],
-    ["地区编码", "是", "110000", "从地区字典选择国家行政区编码或BIZ自定义编码"],
-    ["行业编码", "是", "IND_021", "从行业字典选择编码，不填写行业名称"],
+    ["地区", "是", "河北 / 石家庄", "优先填写字典中的完整路径，也可填写唯一中文名称或编码"],
+    ["行业或产业", "是", "第二产业 / 工业", "优先填写字典中的完整路径，也可填写唯一中文名称或编码"],
     ["时间点", "负荷必填", "19:15", "用电量留空；负荷必须提供每天完整96个15分钟点"],
     ["数值", "是", "1234.56", "非负数字，不带千分位和单位文本"],
-    ["单位", "是", "kWh / MW", "用电量必须kWh；用电负荷必须MW"],
+    ["单位", "是", "千瓦时（kWh）/ 兆瓦（MW）", "用电量必须千瓦时；用电负荷必须兆瓦"],
     ["备注", "否", "月度补报", "说明信息，不参与计算"],
   ];
-  const energyExample = ["energy", "2025-12-01", "110000", "IND_021", "", 1234.56, "kWh", "用电量示例"];
+  const energyExample = ["用电量", "2025-12-01", "国网经营区", "第二产业 / 工业", "", 1234.56, "千瓦时（kWh）", "用电量示例"];
   const loadExamples = Array.from({ length: 9 }, (_, index) => [
-    "load",
+    "用电负荷",
     "2025-12-01",
-    "110000",
-    "IND_021",
+    "国网经营区",
+    "第二产业 / 工业",
     `${String(Math.floor(index / 4)).padStart(2, "0")}:${String((index % 4) * 15).padStart(2, "0")}`,
     29120 + index,
-    "MW",
+    "兆瓦（MW）",
     "负荷示例（正式导入每天需96点）",
   ]);
+  const regionDictionary = [
+    ["地区路径", "中文名称", "地区编码"],
+    ...regionItems.value.map((item) => [
+      dictionaryPath(regionItems.value, String(item.region_code ?? ""), "region_code", "region_name", "parent_region_code"),
+      String(item.region_name ?? ""),
+      String(item.region_code ?? ""),
+    ]),
+  ];
+  const industryDictionary = [
+    ["行业路径", "中文名称", "行业编码", "可导入"],
+    ...industryItems.value.map((item) => [
+      dictionaryPath(industryItems.value, String(item.industry_code ?? ""), "industry_code", "industry_name", "parent_code"),
+      String(item.industry_name ?? ""),
+      String(item.industry_code ?? ""),
+      item.selectable === false ? "否" : "是",
+    ]),
+  ];
   const book = XLSX.utils.book_new();
   const addSheet = (name: string, rows: unknown[][], widths: number[]) => {
     const sheet = XLSX.utils.aoa_to_sheet(rows);
@@ -898,9 +949,11 @@ function downloadTemplate() {
     sheet["!cols"] = widths.map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(book, sheet, name);
   };
-  addSheet("填写示例", [headers, energyExample, ...loadExamples], [14, 16, 16, 16, 12, 14, 12, 24]);
-  addSheet("导入数据", [headers], [14, 16, 16, 16, 12, 14, 12, 24]);
-  addSheet("字段说明", [["字段", "必填", "示例", "说明"], ...descriptions], [16, 12, 24, 72]);
+  addSheet("填写示例", [headers, energyExample, ...loadExamples], [16, 16, 28, 28, 12, 14, 20, 30]);
+  addSheet("导入数据", [headers], [16, 16, 28, 28, 12, 14, 20, 30]);
+  addSheet("字段说明", [["字段", "必填", "示例", "说明"], ...descriptions], [18, 12, 32, 76]);
+  addSheet("地区字典", regionDictionary, [30, 18, 20]);
+  addSheet("行业字典", industryDictionary, [42, 28, 20, 12]);
   XLSX.writeFile(book, "结构贡献分解_数据导入模板.xlsx");
   notify("\u6a21\u677f\u5df2\u4e0b\u8f7d");
 }
@@ -928,10 +981,6 @@ async function onFile(event: Event) {
     (event.target as HTMLInputElement).value = "";
   }
 }
-function clearSource() {
-  sourceName.value = "示意数据";
-  notify("已恢复示意数据");
-}
 watch(
   [
     metric,
@@ -952,22 +1001,22 @@ watch(
 );
 watch(grain, (next) => {
   if (next === "range") {
-    period.value = "2026-12-01";
-    rangeEnd.value = "2026-12-15";
-  } else if (next === "day") period.value = "2026-12-15";
+    period.value = initialMonthIso;
+    rangeEnd.value = initialYesterdayIso;
+  } else if (next === "day") period.value = initialYesterdayIso;
   else period.value = periodOptions.value[0] || period.value;
   if (compare.value === "custom")
     customCompare.value =
       next === "day" || next === "range"
-        ? "2025-10-17"
-        : periodOptions.value[1] || periodOptions.value[0] || "2025-10-17";
+        ? initialCustomCompareIso
+        : periodOptions.value[1] || periodOptions.value[0] || initialCustomCompareIso;
 }, { flush: "sync" });
 watch(compare, (next) => {
   if (next === "custom")
     customCompare.value =
       grain.value === "day" || grain.value === "range"
-        ? "2025-10-17"
-        : periodOptions.value[1] || periodOptions.value[0] || "2025-10-17";
+        ? initialCustomCompareIso
+        : periodOptions.value[1] || periodOptions.value[0] || initialCustomCompareIso;
 });
 onMounted(async () => {
   try {
@@ -999,10 +1048,7 @@ onMounted(async () => {
         <span
           class="source-chip"
           :class="{ imported: sourceName !== '示意数据' }"
-          ><i></i>{{ sourceName
-          }}<button v-if="sourceName !== '示意数据'" @click="clearSource">
-            ×
-          </button></span
+          ><i></i>{{ sourceName }}</span
         ><button class="tb-btn" @click="downloadTemplate">下载模板</button
         ><button class="tb-btn primary" @click="importData">导入数据</button
         ><button
@@ -1014,7 +1060,7 @@ onMounted(async () => {
         ><input
           ref="fileInput"
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.xlsx"
           hidden
           @change="onFile"
         />
@@ -1141,7 +1187,7 @@ onMounted(async () => {
             class="date-input"
             type="date"
             min="2021-01-01"
-            max="2026-12-31"
+            :max="maxSelectableDate"
           />
           <div v-else-if="grain === 'range'" class="range-control">
             <div class="row2 range-row">
@@ -1150,14 +1196,14 @@ onMounted(async () => {
                 class="date-input"
                 type="date"
                 min="2021-01-01"
-                max="2026-12-31"
+                :max="maxSelectableDate"
                 @change="normalizeRangeStart"
               /><input
                 v-model="rangeEnd"
                 class="date-input"
                 type="date"
                 min="2021-01-01"
-                max="2026-12-31"
+                :max="maxSelectableDate"
                 @change="normalizeRangeEnd"
               />
             </div>
@@ -1208,7 +1254,7 @@ onMounted(async () => {
               class="date-input compare-date-input"
               type="date"
               min="2021-01-01"
-              max="2026-12-31"
+              :max="maxSelectableDate"
             />
             <div class="compare-period-detail">{{ appliedComparePeriodLabel }}</div>
           </div>
