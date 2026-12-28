@@ -12,6 +12,17 @@ const key = (i: number) =>
 const fmt = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
 const ratio = (list: any[], value: number | null | undefined) =>
   `${Math.min(100, (Math.abs(value ?? 0) / Math.max(...list.map((item) => Math.abs(item.contribution_pp ?? 0)), 0.01)) * 100)}%`;
+const topShare = (list: any[]) => {
+  const total = list.reduce(
+    (sum, item) => sum + Math.abs(item.contribution_pp ?? 0),
+    0,
+  );
+  if (!total) return "0";
+  const top = list
+    .slice(0, 3)
+    .reduce((sum, item) => sum + Math.abs(item.contribution_pp ?? 0), 0);
+  return ((top / total) * 100).toFixed(0);
+};
 </script>
 <template>
   <section class="group">
@@ -47,7 +58,7 @@ const ratio = (list: any[], value: number | null | undefined) =>
             </li>
           </ol>
           <footer>
-            按接口返回的贈献百分点排序
+            前三项占全部贡献绝对值的{{ topShare(card.list) }}%
             <span>查看拆解 →</span>
           </footer>
         </article>

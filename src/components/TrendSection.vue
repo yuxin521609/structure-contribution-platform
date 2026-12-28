@@ -7,7 +7,13 @@ type Point = {
   response: { growth_rate?: number | null };
   segments: Segment[];
 };
-const props = defineProps<{ points: Point[]; max: number; highlightName?: string | null }>();
+const props = defineProps<{
+  points: Point[];
+  max: number;
+  highlightName?: string | null;
+  currentLabel?: string;
+  previousLabel?: string;
+}>();
 const legend = computed(() => [
   ...new Set(
     props.points.flatMap((point) =>
@@ -38,6 +44,25 @@ const lineScale = computed(() =>
 );
 const option = computed(() => {
   const labels = props.points.map((point) => point.label);
+  const barExtent = Math.max(
+    ...props.points.map((point) => {
+      const positive = point.segments
+        .filter((segment) => segment.value > 0)
+        .reduce((sum, segment) => sum + segment.value, 0);
+      const negative = point.segments
+        .filter((segment) => segment.value < 0)
+        .reduce((sum, segment) => sum + segment.value, 0);
+      return Math.max(Math.abs(positive), Math.abs(negative));
+    }),
+    props.max,
+    0.01,
+  );
+  const tickBase = 10 ** Math.floor(Math.log10(barExtent / 5));
+  const tick =
+    [1, 2, 5, 10]
+      .map((factor) => factor * tickBase)
+      .find((value) => value >= barExtent / 5) ?? barExtent;
+  const bound = Math.max(tick, Math.ceil(barExtent / tick) * tick);
   const barSeries = legend.value.map((name, index) => ({
     name,
     type: "bar" as const,
@@ -45,6 +70,7 @@ const option = computed(() => {
     barMaxWidth: 18,
     barCategoryGap: "52%",
     itemStyle: { color: color(name, index), borderRadius: 6, opacity: props.highlightName ? (name === props.highlightName ? 1 : 0.22) : 1 },
+    emphasis: { focus: "series" as const },
     data: props.points.map(
       (point) =>
         point.segments.find((segment) => segment.name === name)?.value ?? 0,
@@ -66,7 +92,7 @@ const option = computed(() => {
     },
     tooltip: {
       trigger: "axis",
-      axisPointer: { type: "line" },
+      axisPointer: { type: "line", snap: true },
       backgroundColor: "rgba(38,45,57,.95)",
       borderWidth: 0,
       textStyle: { color: "#fff", fontSize: 12 },
@@ -92,9 +118,9 @@ const option = computed(() => {
     yAxis: [
       {
         type: "value" as const,
-        min: 0,
-        max: Math.max(10, props.max * 1.12),
-        interval: 2,
+         min: -bound,
+         max: bound,
+         interval: tick,
         splitLine: { lineStyle: { color: "#e6e9ee" } },
         axisLine: { show: false },
         axisTick: { show: false },
@@ -117,6 +143,25 @@ const option = computed(() => {
         symbol: "none",
         lineStyle: { color: "#202633", width: 2.6 },
         data: props.points.map((point) => point.response.growth_rate ?? 0),
+        markLine: {
+          symbol: ["none", "none"],
+          silent: true,
+          lineStyle: { color: "#aab4c4", type: "dashed", width: 1 },
+          label: {
+            show: true,
+            color: "#657083",
+            fontSize: 10,
+            formatter: (params: { name?: string }) => params.name ?? "",
+          },
+          data: [
+            props.previousLabel
+              ? { xAxis: props.previousLabel, name: "上期参照" }
+              : undefined,
+            props.currentLabel
+              ? { xAxis: props.currentLabel, name: "统计周期" }
+              : undefined,
+          ].filter(Boolean),
+        },
         markPoint: props.points.length
           ? {
               symbol: "circle",

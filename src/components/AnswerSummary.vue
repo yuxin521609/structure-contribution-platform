@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { AnalysisRow } from "../api/analysis";
 const props = defineProps<{
   regionLabel: string;
@@ -9,6 +9,10 @@ const props = defineProps<{
   currentEnd?: string;
   compareStart?: string;
   compareEnd?: string;
+  currentPeriodLabel: string;
+  comparePeriodLabel: string;
+  previousPeriodLabel: string;
+  previousComparePeriodLabel: string;
   growthRate: number;
   previousGrowthRate: number | null;
   growthDifference: number | null;
@@ -55,6 +59,55 @@ const sameShare = computed(() =>
 const hasReference = computed(
   () => props.previousGrowthRate != null && props.growthDifference != null,
 );
+type KpiKey =
+  | "current"
+  | "compare"
+  | "change"
+  | "growth"
+  | "previousGrowth"
+  | "difference";
+const activeTip = ref<KpiKey | null>(null);
+const tipStyle = ref<Record<string, string>>({});
+const tipText: Record<KpiKey, { title: string; body: string }> = {
+  current: {
+    title: "统计周期",
+    body: "统计周期内的指标总量。",
+  },
+  compare: {
+    title: "对比周期",
+    body: "对比周期内的指标总量。",
+  },
+  change: {
+    title: "变化量",
+    body: "统计周期值 − 对比周期值。",
+  },
+  growth: {
+    title: "本期增速",
+    body: "变化量 ÷ 对比周期值 × 100%。",
+  },
+  previousGrowth: {
+    title: "上期增速",
+    body: "上一组统计周期和对比周期计算得到的增速。",
+  },
+  difference: {
+    title: "增速差",
+    body: "本期增速 − 上期增速，单位为百分点。",
+  },
+};
+function showTip(event: MouseEvent, key: KpiKey) {
+  const target = event.currentTarget as HTMLElement | null;
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  const width = 260;
+  tipStyle.value = {
+    top: `${rect.bottom + 8}px`,
+    left: `${Math.min(rect.left, window.innerWidth - width - 16)}px`,
+  };
+  activeTip.value = key;
+}
+function hideTip() {
+  activeTip.value = null;
+}
 const paceText = computed(() => {
   if (props.growthDifference == null) return "";
   if (Math.abs(props.growthDifference) < 0.005) return "持平";
@@ -69,8 +122,7 @@ const paceText = computed(() => {
     <div class="answer-grid">
       <div>
         <div class="eyebrow">
-          {{ currentStart }} — {{ currentEnd }} 较 {{ compareStart }} —
-          {{ compareEnd }}
+          {{ currentPeriodLabel }} 较 {{ comparePeriodLabel }}
         </div>
         <h2>
           {{ regionLabel }}{{ scopeLabel }}{{ metricLabel }}
@@ -121,7 +173,7 @@ const paceText = computed(() => {
               <b>{{ Math.abs(growthDifference).toFixed(2) }} 个百分点</b>；差异主要来自
               <template v-for="(row, index) in differenceRows" :key="row.code">
                 <template v-if="index > 0">、</template
-                ><b>{{ row.name }}</b>（贡献{{ (row.contribution_change_pp ?? 0) >= 0 ? "增加" : "减少" }}
+                ><b>{{ row.name }}</b>（贡献变化{{ (row.contribution_change_pp ?? 0) >= 0 ? "增加" : "减少" }}
                 {{ Math.abs(row.contribution_change_pp ?? 0).toFixed(2) }} 个百分点）
               </template>。
             </p>
@@ -132,32 +184,32 @@ const paceText = computed(() => {
         </ul>
       </div>
       <div class="kpis">
-        <div class="kpi">
-          <span>统计周期</span
+        <div class="kpi" @mouseenter="showTip($event, 'current')" @mouseleave="hideTip">
+          <span>统计周期<i class="kpi-q">?</i></span
           ><strong>{{ (totalCurrent / displayScale).toFixed(2) }}</strong
-          ><small>{{ unit }}</small>
+          ><small>{{ currentPeriodLabel }} · {{ unit }}</small>
         </div>
-        <div class="kpi">
-          <span>对比周期</span
+        <div class="kpi" @mouseenter="showTip($event, 'compare')" @mouseleave="hideTip">
+          <span>对比周期<i class="kpi-q">?</i></span
           ><strong>{{ (totalCompare / displayScale).toFixed(2) }}</strong
-          ><small>{{ unit }}</small>
+          ><small>{{ comparePeriodLabel }} · {{ unit }}</small>
         </div>
-        <div class="kpi">
-          <span>变化量</span
+        <div class="kpi" @mouseenter="showTip($event, 'change')" @mouseleave="hideTip">
+          <span>变化量<i class="kpi-q">?</i></span
           ><strong class="pos">{{ fmt(totalChange / displayScale) }}</strong
           ><small>{{ unit }}</small>
         </div>
-        <div class="kpi">
-          <span>本期增速</span
+        <div class="kpi" @mouseenter="showTip($event, 'growth')" @mouseleave="hideTip">
+          <span>本期增速<i class="kpi-q">?</i></span
           ><strong class="pos">{{ fmt(growthRate) }}%</strong
-          ><small>{{ compareLabel }}</small>
+          ><small>{{ compareLabel }} · {{ currentPeriodLabel }}</small>
         </div>
-        <div class="kpi">
-          <span>上期增速</span><strong>{{ fmt(previousGrowthRate) }}%</strong
-          ><small>{{ previousCompareLabel }}</small>
+        <div class="kpi" @mouseenter="showTip($event, 'previousGrowth')" @mouseleave="hideTip">
+          <span>上期增速<i class="kpi-q">?</i></span><strong>{{ fmt(previousGrowthRate) }}%</strong
+          ><small>{{ previousCompareLabel }} · {{ previousPeriodLabel }}较{{ previousComparePeriodLabel }}</small>
         </div>
-        <div class="kpi">
-          <span>增速差</span
+        <div class="kpi" @mouseenter="showTip($event, 'difference')" @mouseleave="hideTip">
+          <span>增速差<i class="kpi-q">?</i></span
           ><strong
             :class="
               growthDifference == null
@@ -170,6 +222,15 @@ const paceText = computed(() => {
           ><small>百分点</small>
         </div>
       </div>
+    </div>
+    <div
+      v-if="activeTip"
+      class="kpi-tip show"
+      :style="tipStyle"
+      role="tooltip"
+    >
+      <b>{{ tipText[activeTip].title }}</b>
+      <span>{{ tipText[activeTip].body }}</span>
     </div>
   </section>
 </template>

@@ -50,6 +50,7 @@ const initialCustomCompareIso = `${initialCustomCompareDate.getFullYear()}-${Str
 const period = ref(initialMonthIso);
 const rangeEnd = ref(initialYesterdayIso);
 const customCompare = ref(initialCustomCompareIso);
+const customCompareEnd = ref(initialCustomCompareIso);
 const maxSelectableDate = initialYesterdayIso;
 const dimension = ref<Dimension>("industry");
 const dirty = ref(true);
@@ -98,22 +99,18 @@ const displayRows = (
   rows: AnalysisResponse["rows"] | undefined,
   dictionary: DictionaryItem[],
 ) =>
-  (rows ?? []).map((row) => ({
-    ...row,
-    name: String(
-      dictionary.find(
-        (item) =>
-          String(item.industry_code || item.region_code || item.code) ===
-          row.code,
-      )?.industry_name ||
-        dictionary.find(
-          (item) =>
-            String(item.industry_code || item.region_code || item.code) ===
-            row.code,
-        )?.region_name ||
-        row.name,
-    ),
-  }));
+  (rows ?? []).map((row) => {
+    const item = dictionary.find(
+      (candidate) =>
+        String(candidate.industry_code || candidate.region_code || candidate.code) ===
+        row.code,
+    );
+    const name = String(item?.industry_name || item?.region_name || row.name);
+    return {
+      ...row,
+      name: item?.industry_name ? cleanIndustryName(name) : name,
+    };
+  });
 const industries = computed(() =>
   displayRows(analysisResults.value.industry?.rows, industryItems.value).sort((a, b) => Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0)),
 );
@@ -171,7 +168,8 @@ const bridgeItems = computed(() => {
   const ranked = [...items.value].sort(
     (a, b) => Math.abs(b.change_value ?? 0) - Math.abs(a.change_value ?? 0),
   );
-  const keep = ranked.length > 5 ? ranked.slice(0, 4) : ranked;
+  const keep = ranked.length > 4 ? ranked.slice(0, 4) : ranked;
+  keep.sort((a, b) => (b.change_value ?? 0) - (a.change_value ?? 0));
   if (ranked.length <= keep.length) return keep;
   const rest = ranked.slice(keep.length);
   return [
@@ -257,6 +255,11 @@ const selectedIndustry = computed(() =>
     (item) => String(item.industry_code) === scope.value,
   ),
 );
+const cleanIndustryName = (value: string) =>
+  value
+    .replace(/^(?:十一|十二|一|二|三|四|五|六|七|八|九|十)[、.．]\s*/, "")
+    .replace(/^B[、.．]\s*/i, "")
+    .replace(/^（(?:十一|十二|一|二|三|四|五|六|七|八|九|十)）\s*/, "");
 const canShowCross = (
   scopeValue: string,
   provinceValue: string,
@@ -293,7 +296,7 @@ const crossAllowed = computed(() =>
 const industryDisplayName = (item: DictionaryItem) =>
   String(item.industry_code) === "IND_006"
     ? "城乡居民生活用电"
-    : String(item.industry_name || "");
+    : cleanIndustryName(String(item.industry_name || ""));
 const scopeLabel = computed(() =>
   scope.value === "all"
     ? "全社会"
@@ -384,18 +387,6 @@ const appliedDisplayUnit = computed(() =>
 );
 const appliedDisplayValue = (value: number | null | undefined) =>
   (value ?? 0) / appliedDisplayScale.value;
-const grainLabel = computed(
-  () =>
-    ({
-      day: "日",
-      range: "多日",
-      week: "周",
-      dekad: "旬",
-      month: "月",
-      quarter: "季度",
-      year: "年",
-    })[grain.value] || "多日",
-);
 const dimensionCounts = [4, 11, 27];
 const dateFrom = (value: string) => new Date(`${value}T00:00:00`);
 const isoDate = (date: Date) =>
@@ -458,6 +449,9 @@ const periodOptions = computed(() =>
     ? demoPeriodOptions(grain.value)
     : [],
 );
+const customCompareOptions = computed(() =>
+  periodOptions.value.filter((item) => item < period.value),
+);
 const quickRanges = [7, 15, 30, 90];
 function formatPeriodOption(value: string) {
   const d = dateFrom(value);
@@ -479,19 +473,8 @@ function formatPeriodOption(value: string) {
   }
   return value.replaceAll("-", ".");
 }
-const periodLabel = computed(() =>
-  grain.value === "range"
-    ? `${period.value.replaceAll("-", ".")}—${rangeEnd.value.replaceAll("-", ".")}`
-    : grain.value === "day"
-      ? period.value.replaceAll("-", ".")
-      : formatPeriodOption(period.value),
-);
 const comparePeriodLabel = computed(() =>
-  compare.value === "custom"
-    ? customCompare.value.replaceAll("-", ".")
-    : compare.value === "mom"
-      ? grain.value === "month" ? "上月" : "上一周期"
-      : `去年同期（${grainLabel.value}）`,
+  formatComparePreview(compare.value),
 );
 const formatPeriodRange = (start?: string, end?: string) => {
   if (!start || !end) return "数据不足";
@@ -514,12 +497,62 @@ const appliedComparePeriodLabel = computed(() =>
     analysisResult.value?.period.compare_end,
   ),
 );
+const appliedCurrentPeriodLabel = computed(() =>
+  formatPeriodRange(
+    analysisResult.value?.period.current_start,
+    analysisResult.value?.period.current_end,
+  ),
+);
+const appliedPreviousPeriodLabel = computed(() =>
+  formatPeriodRange(
+    analysisResult.value?.period.previous_start,
+    analysisResult.value?.period.previous_end,
+  ),
+);
+const appliedPreviousComparePeriodLabel = computed(() =>
+  formatPeriodRange(
+    analysisResult.value?.period.previous_compare_start,
+    analysisResult.value?.period.previous_compare_end,
+  ),
+);
 const appliedReferenceLabel = computed(() =>
   analysisResult.value?.period.previous_start &&
   analysisResult.value?.period.previous_compare_start
     ? `${formatPeriodRange(analysisResult.value.period.previous_start, analysisResult.value.period.previous_end)} 较 ${formatPeriodRange(analysisResult.value.period.previous_compare_start, analysisResult.value.period.previous_compare_end)}`
     : "数据不足，无法计算上期变化",
 );
+function shiftCompareAnchor(mode: CompareMode, value: string) {
+  const offsets: Record<string, number> = {
+    year: -1,
+    quarter: -4,
+    month: -12,
+    dekad: -36,
+    week: -52,
+    day: -365,
+  };
+  if (mode === "mom") return shiftAnchor(value, -1);
+  return shiftAnchor(value, offsets[grain.value] ?? -1);
+}
+function formatComparePreview(mode: CompareMode) {
+  if (mode === "custom") {
+    if (grain.value === "range") {
+      return formatPeriodRange(customCompare.value, customCompareEnd.value);
+    }
+    return ["day", "hour"].includes(grain.value)
+      ? customCompare.value.replaceAll("-", ".")
+      : formatPeriodOption(customCompare.value);
+  }
+  if (grain.value === "year" && mode === "mom") return "不可用";
+  if (grain.value === "range") {
+    const start = shiftAnchor(period.value, mode === "mom" ? -1 : -365);
+    const end = shiftAnchor(rangeEnd.value, mode === "mom" ? -1 : -365);
+    return formatPeriodRange(start, end);
+  }
+  const anchor = shiftCompareAnchor(mode, period.value);
+  return ["day", "hour"].includes(grain.value)
+    ? anchor.replaceAll("-", ".")
+    : formatPeriodOption(anchor);
+}
 const daysBetween = computed(() => {
   const start = Date.parse(period.value),
     end = Date.parse(rangeEnd.value);
@@ -544,28 +577,39 @@ const trendPoints = computed(() => {
   const responses = [...trendResults.value].sort((a, b) =>
     a.period.current_start.localeCompare(b.period.current_start),
   );
-  const rows = responses.flatMap((response) => response.rows);
-  const scale = Math.max(
-    ...rows.map((row) => Math.abs(row.contribution_pp ?? 0)),
-    0.01,
-  );
-  return responses.map((response) => {
-    const ranked = [...response.rows].sort(
+  const latest = responses.at(-1);
+  const stableRows = [...(latest?.rows ?? [])]
+    .sort(
       (a, b) =>
         Math.abs(b.contribution_pp ?? 0) - Math.abs(a.contribution_pp ?? 0),
-    );
-    const segments = ranked
-      .slice(0, 5)
-      .map((row) => ({ name: row.name, value: row.contribution_pp ?? 0 }));
-    const other = ranked
-      .slice(5)
+    )
+    .slice(0, 5);
+  const stableCodes = stableRows.map((row) => row.code);
+  const stableNames = new Map(
+    stableRows.map((row) => [
+      row.code,
+      latest?.dimension === "region" ? row.name : cleanIndustryName(row.name),
+    ]),
+  );
+  return responses.map((response) => {
+    const rowMap = new Map(response.rows.map((row) => [row.code, row]));
+    const segments = stableCodes.map((code) => {
+      const row = rowMap.get(code);
+      return {
+        name: stableNames.get(code) ?? row?.name ?? code,
+        value: row?.contribution_pp ?? 0,
+      };
+    });
+    const other = response.rows
+      .filter((row) => !stableCodes.includes(row.code))
       .reduce((sum, row) => sum + (row.contribution_pp ?? 0), 0);
-    if (ranked.length > 5) segments.push({ name: "其他", value: other });
+    if (response.rows.some((row) => !stableCodes.includes(row.code))) {
+      segments.push({ name: "其他", value: other });
+    }
     return {
       response,
       label: formatTrendLabel(response.period.current_start),
       segments,
-      scale,
     };
   });
 });
@@ -602,7 +646,22 @@ const trendLinePoints = computed(() => {
 const trendEndRate = computed(
   () => trendPoints.value.at(-1)?.response.growth_rate ?? null,
 );
-const crossColumns = computed(() => crossResult.value?.columns ?? []);
+const trendCurrentLabel = computed(() =>
+  analysisResult.value?.period.current_start
+    ? formatTrendLabel(analysisResult.value.period.current_start)
+    : "",
+);
+const trendPreviousLabel = computed(() =>
+  analysisResult.value?.period.previous_start
+    ? formatTrendLabel(analysisResult.value.period.previous_start)
+    : "",
+);
+const crossColumns = computed(() =>
+  (crossResult.value?.columns ?? []).map((column) => ({
+    ...column,
+    name: cleanIndustryName(column.name),
+  })),
+);
 const crossRows = computed(() => crossResult.value?.rows ?? []);
 const crossMax = computed(() =>
   Math.max(
@@ -684,6 +743,7 @@ async function apply() {
     rangeEnd.value,
     compare.value,
     customCompare.value,
+    customCompareEnd.value,
     dimension.value,
   ].join("|");
   if (
@@ -723,6 +783,10 @@ async function apply() {
       compare_mode: compare.value,
       compare_anchor:
         compare.value === "custom" ? customCompare.value : undefined,
+      compare_range_end:
+        compare.value === "custom" && grain.value === "range"
+          ? customCompareEnd.value
+          : undefined,
       region_code: selectedRegion?.region_code as string | undefined,
       industry_code: scopeCode.value,
     };
@@ -838,6 +902,7 @@ function reset() {
   period.value = initialMonthIso;
   rangeEnd.value = initialYesterdayIso;
   customCompare.value = initialCustomCompareIso;
+  customCompareEnd.value = initialCustomCompareIso;
   dimension.value = "industry";
   dirty.value = true;
   void apply();
@@ -845,6 +910,12 @@ function reset() {
 function selectDimension(next: Dimension) {
   dimension.value = next;
   tableExpanded.value = false;
+  window.requestAnimationFrame(() => {
+    document.getElementById("breakdownCard")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  });
   void apply();
 }
 function selectData(item: { code?: string; name: string; contribution_pp?: number | null }) {
@@ -992,6 +1063,7 @@ watch(
     period,
     rangeEnd,
     customCompare,
+    customCompareEnd,
     dimension,
   ],
   () => {
@@ -1005,18 +1077,47 @@ watch(grain, (next) => {
     rangeEnd.value = initialYesterdayIso;
   } else if (next === "day") period.value = initialYesterdayIso;
   else period.value = periodOptions.value[0] || period.value;
-  if (compare.value === "custom")
+  if (next === "year" && compare.value === "mom") compare.value = "yoy";
+  if (compare.value === "custom") {
     customCompare.value =
       next === "day" || next === "range"
-        ? initialCustomCompareIso
-        : periodOptions.value[1] || periodOptions.value[0] || initialCustomCompareIso;
+        ? shiftAnchor(period.value, -1)
+        : customCompareOptions.value[0] || periodOptions.value[1] || initialCustomCompareIso;
+    customCompareEnd.value =
+      next === "range"
+        ? shiftAnchor(rangeEnd.value, -1)
+        : customCompare.value;
+  }
 }, { flush: "sync" });
 watch(compare, (next) => {
-  if (next === "custom")
+  if (next === "custom") {
     customCompare.value =
       grain.value === "day" || grain.value === "range"
-        ? initialCustomCompareIso
-        : periodOptions.value[1] || periodOptions.value[0] || initialCustomCompareIso;
+        ? shiftAnchor(period.value, -1)
+        : customCompareOptions.value[0] || periodOptions.value[1] || initialCustomCompareIso;
+    customCompareEnd.value =
+      grain.value === "range"
+        ? shiftAnchor(rangeEnd.value, -1)
+        : customCompare.value;
+  }
+});
+watch([period, rangeEnd], () => {
+  if (compare.value !== "custom") return;
+  if (grain.value === "range") {
+    if (customCompare.value >= period.value) {
+      customCompare.value = shiftAnchor(period.value, -1);
+    }
+    if (customCompareEnd.value < customCompare.value) {
+      customCompareEnd.value = shiftAnchor(rangeEnd.value, -1);
+    }
+    return;
+  }
+  if (customCompare.value >= period.value) {
+    customCompare.value =
+      grain.value === "day"
+        ? shiftAnchor(period.value, -1)
+        : customCompareOptions.value[0] || periodOptions.value[1] || period.value;
+  }
 });
 onMounted(async () => {
   try {
@@ -1235,6 +1336,7 @@ onMounted(async () => {
               同比</button
             ><button
               :class="{ active: compare === 'mom' }"
+              :disabled="grain === 'year'"
               @click="compare = 'mom'"
             >
               环比</button
@@ -1249,20 +1351,49 @@ onMounted(async () => {
         <div class="field">
           <span class="label">对比周期</span
           ><div v-if="compare === 'custom'" class="compare-custom-wrap">
+            <select
+              v-if="!['day', 'range'].includes(grain)"
+              v-model="customCompare"
+              class="compare-period-select"
+            >
+              <option
+                v-for="item in customCompareOptions"
+                :key="item"
+                :value="item"
+              >
+                {{ formatPeriodOption(item) }}
+              </option>
+            </select>
             <input
+              v-else
               v-model="customCompare"
               class="date-input compare-date-input"
               type="date"
               min="2021-01-01"
               :max="maxSelectableDate"
             />
-            <div class="compare-period-detail">{{ appliedComparePeriodLabel }}</div>
+            <input
+              v-if="grain === 'range'"
+              v-model="customCompareEnd"
+              class="date-input compare-date-input"
+              type="date"
+              :min="customCompare"
+              :max="maxSelectableDate"
+            />
+            <div class="compare-period-detail">
+              {{ dirty ? comparePeriodLabel : appliedComparePeriodLabel }}
+            </div>
           </div>
-          <div v-else class="readout">{{ appliedComparePeriodLabel || comparePeriodLabel }}</div>
+          <div v-else class="readout">
+            {{ dirty ? comparePeriodLabel : appliedComparePeriodLabel }}
+          </div>
         </div>
         <div v-if="analysisResult?.period" class="ref-note compare-reference-note">
           <b>上期参照</b>
           <span>{{ appliedReferenceLabel }}</span>
+        </div>
+        <div v-if="dirty" class="pending-note">
+          条件已修改，点击“拆解分析”后生效
         </div>
         <div class="actions">
           <button
@@ -1278,12 +1409,10 @@ onMounted(async () => {
       <main class="main">
         <nav class="crumbs">
           <div class="crumb-trail">
-            <span class="crumb current"
-              >{{ appliedRegionLabel }} · {{ appliedScopeLabel }} ·
-              {{ appliedMetricLabel }}</span
-            ><span class="crumb-period"
-              >{{ grainLabel }} · {{ periodLabel }}</span
-            >
+            <span class="crumb current">
+              {{ appliedRegionLabel }} · {{ appliedScopeLabel }} ·
+              {{ appliedMetricLabel }}
+            </span>
           </div>
         </nav>
         <section class="module-slot" :aria-busy="overviewLoading">
@@ -1295,6 +1424,10 @@ onMounted(async () => {
             :current-end="analysisResult?.period.current_end"
             :compare-start="analysisResult?.period.compare_start"
             :compare-end="analysisResult?.period.compare_end"
+            :current-period-label="appliedCurrentPeriodLabel"
+            :compare-period-label="appliedComparePeriodLabel"
+            :previous-period-label="appliedPreviousPeriodLabel"
+            :previous-compare-period-label="appliedPreviousComparePeriodLabel"
             :growth-rate="growthRate"
             :previous-growth-rate="previousGrowthRate"
             :growth-difference="growthDifference"
@@ -1339,12 +1472,16 @@ onMounted(async () => {
             :total-compare="totalCompare"
             :total-current="totalCurrent"
             :total-change="totalChange"
+            :current-period-label="appliedCurrentPeriodLabel"
+            :compare-period-label="appliedComparePeriodLabel"
             :display-unit="appliedDisplayUnit"
             :display-scale="appliedDisplayScale"
             :max-value="maxValue"
             :growth-rate="growthRate"
             :growth-difference="growthDifference"
             :table-expanded="tableExpanded"
+            :sort-key="sortKey"
+            :sort-desc="sortDesc"
             @select-data="selectData"
             @select-dimension="selectDimension"
             @sort-by="sortBy"
@@ -1373,6 +1510,8 @@ onMounted(async () => {
             :points="trendPoints"
             :max="trendMax"
             :highlight-name="crossHoverName"
+            :current-label="trendCurrentLabel"
+            :previous-label="trendPreviousLabel"
           />
           <div v-if="trendLoading" class="module-mask">
             <span class="module-spinner" aria-hidden="true"></span>
@@ -1462,6 +1601,26 @@ table.rank tfoot td:first-child {
 .compare-custom-wrap {
   display: grid;
   gap: 7px;
+}
+.compare-period-select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(30, 35, 45, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ink-2);
+  font: inherit;
+}
+.compare-seg button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+.pending-note {
+  margin-top: -3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 .compare-period-detail {
   padding: 8px 12px;

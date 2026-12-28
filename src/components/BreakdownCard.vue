@@ -14,12 +14,16 @@ const props = defineProps<{
   totalCompare: number;
   totalCurrent: number;
   totalChange: number;
+  currentPeriodLabel: string;
+  comparePeriodLabel: string;
   displayUnit: string;
   displayScale: number;
   maxValue: number;
   growthRate: number;
   growthDifference: number | null;
   tableExpanded: boolean;
+  sortKey: "pp" | "change" | "share" | "diff" | "name";
+  sortDesc: boolean;
 }>();
 const emit = defineEmits<{
   selectData: [item: Row];
@@ -32,6 +36,8 @@ const fmtOptional = (value: number | null | undefined) =>
   value == null ? "—" : fmt(value);
 const toneClass = (value: number | null | undefined) =>
   value == null ? "muted" : value >= 0 ? "pos" : "neg";
+const sortMark = (key: "pp" | "change" | "share" | "diff" | "name") =>
+  props.sortKey === key ? (props.sortDesc ? "↓" : "↑") : "↕";
 const waterfallHeight = computed(
   () => `${Math.max(300, props.visibleItems.length * 40 + 150)}px`,
 );
@@ -55,9 +61,9 @@ const barSurface = (kind: "end" | "positive" | "negative") => {
 const waterfallOption = computed(() => {
   const steps = props.bridgeModel.steps ?? [];
   const categories = [
-    "对比期",
+    props.comparePeriodLabel,
     ...steps.map((step: any) => step.item.name),
-    "统计期",
+    props.currentPeriodLabel,
   ];
   let running = props.totalCompare / props.displayScale;
   const levels = [running];
@@ -242,11 +248,32 @@ function waterfallClick(params: any) {
             <thead>
               <tr>
                 <th class="rk">序号</th>
-                <th>{{ dimension === "region" ? "地区" : dimension === "sector" ? "行业" : "产业" }}</th>
-                <th class="bar-col">拉动百分点（pp）</th>
-                <th class="num">变化量</th>
-                <th class="num">贡献率</th>
-                <th class="num">较上期</th>
+                <th>
+                  <button class="th-button" @click="emit('sortBy', 'name')">
+                    {{ dimension === "region" ? "地区" : dimension === "sector" ? "行业" : "产业" }}
+                    <span>{{ sortMark("name") }}</span>
+                  </button>
+                </th>
+                <th class="bar-col">
+                  <button class="th-button" @click="emit('sortBy', 'pp')">
+                    拉动百分点（pp）<span>{{ sortMark("pp") }}</span>
+                  </button>
+                </th>
+                <th class="num">
+                  <button class="th-button" @click="emit('sortBy', 'change')">
+                    变化量 <span>{{ sortMark("change") }}</span>
+                  </button>
+                </th>
+                <th class="num">
+                  <button class="th-button" @click="emit('sortBy', 'share')">
+                    贡献率 <span>{{ sortMark("share") }}</span>
+                  </button>
+                </th>
+                <th class="num">
+                  <button class="th-button" @click="emit('sortBy', 'diff')">
+                    较上期 <span>{{ sortMark("diff") }}</span>
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
