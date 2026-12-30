@@ -30,6 +30,8 @@ const fmt = (value: number | null) =>
   value == null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
 const fmtPp = (value: number | null | undefined) =>
   `${(value ?? 0) >= 0 ? "+" : ""}${(value ?? 0).toFixed(2)}`;
+const valueTone = (value: number | null | undefined) =>
+  value != null && value >= 0.005 ? "pos" : value != null && value <= -0.005 ? "neg" : "muted";
 const isUp = computed(() => props.totalChange >= 0);
 const sameRows = computed(() =>
   props.analysisRows
@@ -126,7 +128,7 @@ const paceText = computed(() => {
         </div>
         <h2>
           {{ regionLabel }}{{ scopeLabel }}{{ metricLabel }}
-          <span class="pos"
+          <span :class="valueTone(growthRate)"
             >{{ growthRate >= 0 ? "增长" : "下降" }}
             {{ Math.abs(growthRate).toFixed(2) }}%</span
           >
@@ -196,12 +198,12 @@ const paceText = computed(() => {
         </div>
         <div class="kpi" @mouseenter="showTip($event, 'change')" @mouseleave="hideTip">
           <span>变化量<i class="kpi-q">?</i></span
-          ><strong class="pos">{{ fmt(totalChange / displayScale) }}</strong
+          ><strong :class="valueTone(totalChange)">{{ fmt(totalChange / displayScale) }}</strong
           ><small>{{ unit }}</small>
         </div>
         <div class="kpi" @mouseenter="showTip($event, 'growth')" @mouseleave="hideTip">
           <span>本期增速<i class="kpi-q">?</i></span
-          ><strong class="pos">{{ fmt(growthRate) }}%</strong
+          ><strong :class="valueTone(growthRate)">{{ fmt(growthRate) }}%</strong
           ><small>{{ compareLabel }} · {{ currentPeriodLabel }}</small>
         </div>
         <div class="kpi" @mouseenter="showTip($event, 'previousGrowth')" @mouseleave="hideTip">
@@ -211,13 +213,7 @@ const paceText = computed(() => {
         <div class="kpi" @mouseenter="showTip($event, 'difference')" @mouseleave="hideTip">
           <span>增速差<i class="kpi-q">?</i></span
           ><strong
-            :class="
-              growthDifference == null
-                ? 'muted'
-                : growthDifference < 0
-                  ? 'neg'
-                  : 'pos'
-            "
+            :class="valueTone(growthDifference)"
             >{{ fmt(growthDifference) }}</strong
           ><small>百分点</small>
         </div>

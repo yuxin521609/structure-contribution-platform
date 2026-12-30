@@ -35,7 +35,7 @@ const fmt = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
 const fmtOptional = (value: number | null | undefined) =>
   value == null ? "—" : fmt(value);
 const toneClass = (value: number | null | undefined) =>
-  value == null ? "muted" : value >= 0 ? "pos" : "neg";
+  value == null ? "muted" : value >= 0.005 ? "pos" : value <= -0.005 ? "neg" : "muted";
 const sortMark = (key: "pp" | "change" | "share" | "diff" | "name") =>
   props.sortKey === key ? (props.sortDesc ? "↓" : "↑") : "↕";
 const waterfallHeight = computed(
@@ -128,9 +128,11 @@ const waterfallOption = computed(() => {
         const contributionColor =
           row.contribution_pp == null
             ? "#fff"
-            : row.contribution_pp >= 0
+            : row.contribution_pp >= 0.005
               ? "#f08a7c"
-              : "#83b6d8";
+              : row.contribution_pp <= -0.005
+                ? "#83b6d8"
+                : "#fff";
         return [
           `<div style="font-weight:700;line-height:22px;margin-bottom:3px">${row.name}</div>`,
           line("拉动百分点", formatValue(row.contribution_pp, " pp"), contributionColor),

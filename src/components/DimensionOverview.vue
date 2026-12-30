@@ -10,6 +10,8 @@ const emit = defineEmits<{
 const key = (i: number) =>
   i === 0 ? "industry" : i === 1 ? "sector" : "region";
 const fmt = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+const toneClass = (v: number | null | undefined) =>
+  v != null && v >= 0.005 ? "pos" : v != null && v <= -0.005 ? "neg" : "muted";
 const ratio = (list: any[], value: number | null | undefined) =>
   `${Math.min(100, (Math.abs(value ?? 0) / Math.max(...list.map((item) => Math.abs(item.contribution_pp ?? 0)), 0.01)) * 100)}%`;
 const topShare = (list: any[]) => {
@@ -51,10 +53,10 @@ const topShare = (list: any[]) => {
               <span :title="item.name">{{ item.name }}</span
               ><i
                 ><b
-                  class="pos"
+                  :class="toneClass(item.contribution_pp)"
                   :style="{ width: ratio(card.list, item.contribution_pp) }"
                 ></b></i
-              ><strong class="pos">{{ fmt(item.contribution_pp ?? 0) }}</strong>
+              ><strong :class="toneClass(item.contribution_pp)">{{ fmt(item.contribution_pp ?? 0) }}</strong>
             </li>
           </ol>
           <footer>

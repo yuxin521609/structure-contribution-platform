@@ -172,11 +172,12 @@ const bridgeItems = computed(() => {
   keep.sort((a, b) => (b.change_value ?? 0) - (a.change_value ?? 0));
   if (ranked.length <= keep.length) return keep;
   const rest = ranked.slice(keep.length);
+  if (rest.length === 1) return [...keep, rest[0]];
   return [
     ...keep,
     {
       code: "__other",
-      name: "\u5176\u4ed6",
+      name: `其他 ${rest.length} 项`,
       current_value: rest.reduce(
         (sum, row) => sum + (row.current_value ?? 0),
         0,
@@ -364,13 +365,6 @@ function selectScope(code: string) {
 const totalCurrent = computed(() => analysisResult.value?.total_current ?? 0);
 const totalCompare = computed(() => analysisResult.value?.total_compare ?? 0);
 const totalChange = computed(() => analysisResult.value?.total_change ?? 0);
-const growthRate = computed(() => analysisResult.value?.growth_rate ?? 0);
-const previousGrowthRate = computed(
-  () => analysisResult.value?.previous_growth_rate ?? null,
-);
-const growthDifference = computed(
-  () => analysisResult.value?.growth_difference_pp ?? null,
-);
 const displayScale = computed(() =>
   metric.value === "energy" ? 100000000 : 10,
 );
@@ -384,6 +378,35 @@ const appliedDisplayScale = computed(() =>
 );
 const appliedDisplayUnit = computed(() =>
   appliedMetric.value === "energy" ? "亿千瓦时" : "万千瓦",
+);
+const roundDisplayValue = (value: number, scale: number) =>
+  Number((value / scale).toFixed(2));
+const displayedGrowthRate = (
+  current: number,
+  compare: number,
+  scale: number,
+) => {
+  const currentDisplayed = roundDisplayValue(current, scale);
+  const compareDisplayed = roundDisplayValue(compare, scale);
+  return compareDisplayed === 0
+    ? null
+    : ((currentDisplayed - compareDisplayed) / compareDisplayed) * 100;
+};
+const growthRate = computed(
+  () =>
+    displayedGrowthRate(
+      totalCurrent.value,
+      totalCompare.value,
+      appliedDisplayScale.value,
+    ) ?? 0,
+);
+const previousGrowthRate = computed(
+  () => analysisResult.value?.previous_growth_rate ?? null,
+);
+const growthDifference = computed(() =>
+  previousGrowthRate.value == null
+    ? null
+    : growthRate.value - previousGrowthRate.value,
 );
 const appliedDisplayValue = (value: number | null | undefined) =>
   (value ?? 0) / appliedDisplayScale.value;
@@ -522,16 +545,19 @@ const appliedReferenceLabel = computed(() =>
     : "数据不足，无法计算上期变化",
 );
 function shiftCompareAnchor(mode: CompareMode, value: string) {
-  const offsets: Record<string, number> = {
-    year: -1,
-    quarter: -4,
-    month: -12,
-    dekad: -36,
-    week: -52,
-    day: -365,
-  };
   if (mode === "mom") return shiftAnchor(value, -1);
-  return shiftAnchor(value, offsets[grain.value] ?? -1);
+  if (grain.value === "week") return shiftAnchor(value, -52);
+  return shiftYearAnchor(value);
+}
+function shiftYearAnchor(value: string) {
+  const date = dateFrom(value);
+  const month = date.getMonth();
+  const day = date.getDate();
+  date.setDate(1);
+  date.setFullYear(date.getFullYear() - 1);
+  date.setMonth(month);
+  date.setDate(Math.min(day, new Date(date.getFullYear(), month + 1, 0).getDate()));
+  return isoDate(date);
 }
 function formatComparePreview(mode: CompareMode) {
   if (mode === "custom") {
@@ -544,8 +570,8 @@ function formatComparePreview(mode: CompareMode) {
   }
   if (grain.value === "year" && mode === "mom") return "不可用";
   if (grain.value === "range") {
-    const start = shiftAnchor(period.value, mode === "mom" ? -1 : -365);
-    const end = shiftAnchor(rangeEnd.value, mode === "mom" ? -1 : -365);
+    const start = mode === "mom" ? shiftAnchor(period.value, -1) : shiftYearAnchor(period.value);
+    const end = mode === "mom" ? shiftAnchor(rangeEnd.value, -1) : shiftYearAnchor(rangeEnd.value);
     return formatPeriodRange(start, end);
   }
   const anchor = shiftCompareAnchor(mode, period.value);
@@ -973,10 +999,11 @@ function dictionaryPath(items: DictionaryItem[], code: string, codeKey: string, 
   return names.filter(Boolean).join(" / ");
 }
 function downloadTemplate() {
-  const headers = ["指标类型", "统计日期", "地区", "行业或产业", "时间点", "数值", "单位", "备注"];
+  const headers = ["指标类型", "统计日期", "数据频率", "地区", "行业或产业", "时间点", "数值", "单位", "备注"];
   const descriptions = [
     ["指标类型", "是", "用电量 / 用电负荷", "也可填写 energy / load"],
-    ["统计日期", "是", "2025-12-01", "YYYY-MM-DD，不得晚于当前日期前一天"],
+    ["统计日期", "是", "2025-12-01", "日数据填写当天，月度数据填写当月1日"],
+    ["数据频率", "是", "日 / 月 / 15分钟", "月度用电量会按自然日分摊；负荷必须填写15分钟"],
     ["地区", "是", "河北 / 石家庄", "优先填写字典中的完整路径，也可填写唯一中文名称或编码"],
     ["行业或产业", "是", "第二产业 / 工业", "优先填写字典中的完整路径，也可填写唯一中文名称或编码"],
     ["时间点", "负荷必填", "19:15", "用电量留空；负荷必须提供每天完整96个15分钟点"],
@@ -984,10 +1011,11 @@ function downloadTemplate() {
     ["单位", "是", "千瓦时（kWh）/ 兆瓦（MW）", "用电量必须千瓦时；用电负荷必须兆瓦"],
     ["备注", "否", "月度补报", "说明信息，不参与计算"],
   ];
-  const energyExample = ["用电量", "2025-12-01", "国网经营区", "第二产业 / 工业", "", 1234.56, "千瓦时（kWh）", "用电量示例"];
+  const energyExample = ["用电量", "2025-12-01", "日", "国网经营区", "第二产业 / 工业", "", 1234.56, "千瓦时（kWh）", "用电量示例"];
   const loadExamples = Array.from({ length: 9 }, (_, index) => [
     "用电负荷",
     "2025-12-01",
+    "15分钟",
     "国网经营区",
     "第二产业 / 工业",
     `${String(Math.floor(index / 4)).padStart(2, "0")}:${String((index % 4) * 15).padStart(2, "0")}`,
@@ -995,6 +1023,7 @@ function downloadTemplate() {
     "兆瓦（MW）",
     "负荷示例（正式导入每天需96点）",
   ]);
+  const monthlyLoadExample = ["用电负荷", "2025-11-01", "月", "国网经营区", "第二产业 / 工业", "", 29120, "兆瓦（MW）", "月度负荷填写当月最大值，不分摊到每日"];
   const regionDictionary = [
     ["地区路径", "中文名称", "地区编码"],
     ...regionItems.value.map((item) => [
@@ -1020,8 +1049,8 @@ function downloadTemplate() {
     sheet["!cols"] = widths.map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(book, sheet, name);
   };
-  addSheet("填写示例", [headers, energyExample, ...loadExamples], [16, 16, 28, 28, 12, 14, 20, 30]);
-  addSheet("导入数据", [headers], [16, 16, 28, 28, 12, 14, 20, 30]);
+  addSheet("填写示例", [headers, energyExample, monthlyLoadExample, ...loadExamples], [16, 16, 14, 28, 28, 12, 14, 20, 30]);
+  addSheet("导入数据", [headers], [16, 16, 14, 28, 28, 12, 14, 20, 30]);
   addSheet("字段说明", [["字段", "必填", "示例", "说明"], ...descriptions], [18, 12, 32, 76]);
   addSheet("地区字典", regionDictionary, [30, 18, 20]);
   addSheet("行业字典", industryDictionary, [42, 28, 20, 12]);
