@@ -48,7 +48,6 @@ const topShare = (list: any[]) => {
             <li
               v-for="item in card.list.slice(0, 3)"
               :key="item.code"
-              @click.stop="emit('selectData', item)"
             >
               <span :title="item.name">{{ item.name }}</span
               ><i
